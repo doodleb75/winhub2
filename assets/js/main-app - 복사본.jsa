@@ -1,0 +1,1394 @@
+// assets/js/main-app.js
+
+// 플러그인 등록
+import { Draggable } from "https://esm.sh/gsap/Draggable";
+import { SplitText } from "https://esm.sh/gsap/SplitText";
+import { MorphSVGPlugin } from "https://esm.sh/gsap/MorphSVGPlugin";
+import { Observer } from "https://esm.sh/gsap/Observer";
+
+import { worksData } from './works-data.js';
+
+if (typeof gsap !== 'undefined') {
+    gsap.registerPlugin(Draggable, SplitText, MorphSVGPlugin, Observer);
+}
+
+// 유틸리티 불러오기
+import {
+    setupScrollRestoration,
+    degToRad,
+    // [수정] Spline 픽셀 기반 함수(responsiveScale, responsiveX, responsiveY) 모두 제거
+    runLoaderSequence,
+    hideLoaderOnError,
+    buildUrl,
+    loadCommonUI,
+    killAllScrollTriggers,
+    disableScrollInteraction,
+    enableScrollInteraction
+} from './common-utils.js';
+
+// [신규] Three.js 모듈 임포트 (importmap 사용)
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+
+// 뷰포트 높이 설정
+function setViewportHeight() {
+  const vh = window.innerHeight * 0.01;
+  document.documentElement.style.setProperty('--vh', `${vh}px`);
+}
+window.addEventListener('resize', setViewportHeight);
+window.addEventListener('orientationchange', setViewportHeight);
+document.addEventListener('DOMContentLoaded', setViewportHeight);
+
+
+// 전역 변수
+let splitComName, splitSubTitles = [], splitHeadlineChars = [];
+let splineTimelines = []; 
+let initialSetupDone = false;
+let headlineCharsAnim = null;
+let heroHeadlineTriggerEnabled = false;
+
+// [신규] Three.js 관련 전역 변수
+let threeScene, threeCamera, threeRenderer, shaderMaterial;
+let gltfModel, modelContainer; 
+let clock = new THREE.Clock();
+
+if (typeof gsap !== 'undefined' && typeof ScrollTrigger !== 'undefined') {
+    ScrollTrigger.config({
+        autoRefreshEvents: "visibilitychange,DOMContentLoaded,load,resize"
+    });
+}
+
+// [수정] Three.js 월드 스케일 상수 (원본 Spline 시각적 크기 기준 수동 조정)
+const INTRO_FROM_SCALE = 8.0; // 인트로 시작 시 스케일 (더 크게)
+const HERO_SCALE = 8.0;       // 히어로 섹션 스케일 (image_7b6abe.jpg)
+const PART1_SCALE = 5.5;      // Part 1 스케일 (image_7b6dbd.jpg)
+const PART2_SCALE = 5.2;      // Part 2 스케일 (image_7b6ddc.jpg)
+const PART3_SCALE = 6.5;      // Part 3 스케일 (image_7b6dfd.jpg)
+
+// [수정] Three.js 월드 좌표 상수 (원본 Spline 시각적 위치 기준 수동 조정)
+const HERO_POS = { x: 3.5, y: -0.5, z: 0 }; // Hero (image_7b6abe.jpg)
+const PART1_POS = { x: -5, y: 1.5, z: 1 };  // Part 1 (image_7b6dbd.jpg)
+const PART2_POS = { x: 2.5, y: -2.5, z: 0 }; // Part 2 (image_7b6ddc.jpg)
+const PART3_POS = { x: 0, y: 4.5, z: 1 };   // Part 3 (image_7b6dfd.jpg)
+
+// [수정] Amaterasu 룩을 위한 밝은 색상으로 변경
+const partBackgroundColors = { hero: "#023047", part1: "#023047", part2: "#0b7a48", part3: "#7a063c" }; 
+
+
+// [신규] WebGL 셰이더 코드
+const vertexShader = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 1.0, 1.0);
+  }
+`;
+
+// [수정] Fragment Shader: 밝고 부드러운 "Amaterasu" 룩
+const fragmentShader = `
+  varying vec2 vUv;
+  uniform float uTime;
+  uniform vec3 uColor1; // 기본 어두운 색
+  uniform vec3 uColor2; // 중간 톤 (밝은 청록)
+  uniform vec3 uColor3; // 밝은 톤 (하늘색)
+
+  float random (vec2 st) {
+    return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43758.5453123);
+  }
+
+  float noise (vec2 st) {
+    vec2 i = floor(st);
+    vec2 f = fract(st);
+    float a = random(i);
+    float b = random(i + vec2(1.0, 0.0));
+    float c = random(i + vec2(0.0, 1.0));
+    float d = random(i + vec2(1.0, 1.0));
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(a, b, u.x) + (c - a) * u.y * (1.0 - u.x) + (d - b) * u.y * u.x;
+  }
+
+  void main() {
+    // [수정] UV 스케일 조정 (더 크고 부드러운 패턴)
+    vec2 scaledUv = vUv * 1.5; 
+    float t = uTime * 0.05; // 시간 느리게
+
+    float n = noise(scaledUv + t); 
+    float n2 = noise(scaledUv * 1.2 - t * 0.3); 
+    
+    float combinedNoise = (n * 0.6) + (n2 * 0.4);
+
+    // [수정] 그라데이션 색상 혼합 (밝은 색상 더 많이, 더 부드럽게)
+    vec3 color = mix(uColor1, uColor2, smoothstep(0.25, 0.5, combinedNoise + vUv.y * 0.2));
+    color = mix(color, uColor3, smoothstep(0.4, 0.6, n2 - vUv.x * 0.1));
+
+    // [수정] 비네팅 효과 약하게
+    float vignette = smoothstep(1.0, 0.4, length(vUv - vec2(0.5)));
+    color *= (vignette * 0.1 + 0.9); 
+
+    gl_FragColor = vec4(color, 1.0);
+  }
+`;
+
+// --- 기존 애니메이션 함수들 ---
+function playHeadlineCharsAnimation(animateIn) {
+// ... (기존 코드와 동일)
+    if (typeof gsap === 'undefined' || typeof SplitText === 'undefined') return;
+
+    const headlineDivs = document.querySelectorAll(".headline div");
+    if (headlineDivs.length === 0) return;
+
+    if (splitHeadlineChars.length !== headlineDivs.length ||
+        (splitHeadlineChars.length > 0 && (!splitHeadlineChars[0] || !splitHeadlineChars[0].chars || !splitHeadlineChars[0].chars.length))) {
+        splitHeadlineChars.forEach(st => st?.revert());
+        splitHeadlineChars = [];
+        headlineDivs.forEach((divElement) => {
+            gsap.set(divElement, { autoAlpha: 1, overflow: 'hidden' });
+            try {
+                const lineSplit = new SplitText(divElement, { type: "chars", charsClass: "headline-char" });
+                if (lineSplit.chars && lineSplit.chars.length > 0) {
+                    splitHeadlineChars.push(lineSplit);
+                }
+            } catch (e) {
+                console.error("Error re-splitting headline chars in playHeadlineCharsAnimation:", e);
+                gsap.set(divElement, { autoAlpha: 1 });
+            }
+        });
+    }
+
+    if (splitHeadlineChars.length === 0 && headlineDivs.length > 0) {
+        headlineDivs.forEach(div => gsap.set(div, { autoAlpha: animateIn ? 1 : 0, xPercent: 0}));
+        gsap.set(".headline div em", {color: animateIn ? "#FFFF00" : ""});
+        return;
+    }
+    if (splitHeadlineChars.length === 0) return;
+
+    if (headlineCharsAnim && headlineCharsAnim.isActive()) {
+        headlineCharsAnim.kill();
+    }
+    
+    gsap.set(headlineDivs, { willChange: 'transform, opacity' });
+    headlineCharsAnim = gsap.timeline({ 
+        onComplete: () => gsap.set(headlineDivs, { clearProps: 'will-change' }) 
+    });
+
+    const emElements = document.querySelectorAll(".headline div em");
+
+    if (animateIn) {
+        splitHeadlineChars.forEach(lineSplit => {
+            if (lineSplit.chars && lineSplit.chars.length > 0) {
+                gsap.set(lineSplit.chars, { xPercent: 100, autoAlpha: 0 });
+            }
+        });
+        if (emElements.length > 0) {
+             gsap.set(emElements, {clearProps: "color"});
+        }
+
+        splitHeadlineChars.forEach((lineSplit, lineIndex) => {
+            if (lineSplit.chars && lineSplit.chars.length > 0) {
+                headlineCharsAnim.to(lineSplit.chars,
+                    { xPercent: 0, autoAlpha: 1, duration: 0.35, stagger: 0.09, ease: "circ.out" },
+                    lineIndex * 0.08
+                );
+            }
+        });
+        if (emElements.length > 0) {
+            headlineCharsAnim.to(emElements, { color: "#FFFF00", duration: 0.25, stagger: 0.04, ease: "power1.inOut" }, ">-0.25");
+        }
+    } else {
+        splitHeadlineChars.slice().reverse().forEach((lineSplit, lineIndex) => {
+            if (lineSplit.chars && lineSplit.chars.length > 0) {
+                headlineCharsAnim.to(lineSplit.chars,
+                    { autoAlpha: 0, xPercent: -100, duration: 0.2, stagger: { each: 0.008, from: "start" }, ease: "power1.in" },
+                    lineIndex * 0.03
+                );
+            }
+        });
+        if (emElements.length > 0) {
+            headlineCharsAnim.set(emElements, { clearProps: "color" }, 0);
+        }
+    }
+}
+
+function setupHeroHeadlineScrollTrigger() {
+// ... (기존 코드와 동일)
+    if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;
+    const heroSection = document.querySelector("#hero");
+    if (!heroSection) return;
+
+    ScrollTrigger.create({
+        id: 'heroHeadlineScrollTrigger',
+        trigger: heroSection,
+        start: "top 60%",
+        end: "bottom 40%",
+        invalidateOnRefresh: true,
+        onEnter: () => { if (heroHeadlineTriggerEnabled) playHeadlineCharsAnimation(true); },
+        onLeave: () => { if (heroHeadlineTriggerEnabled) playHeadlineCharsAnimation(false); },
+        onEnterBack: () => { if (heroHeadlineTriggerEnabled) playHeadlineCharsAnimation(true); },
+        onLeaveBack: () => { if (heroHeadlineTriggerEnabled) playHeadlineCharsAnimation(false); },
+    });
+}
+
+function setupSubTitleAnimation() {
+// ... (기존 코드와 동일)
+    if (typeof gsap === 'undefined' || typeof SplitText === 'undefined' || typeof ScrollTrigger === 'undefined') return;
+    const subTitleElements = document.querySelectorAll(".sub-title");
+    if (subTitleElements.length === 0) return;
+    splitSubTitles.forEach(splitInstance => splitInstance?.revert()); splitSubTitles = [];
+    subTitleElements.forEach((element, index) => {
+        const useSimpleToggle = element.closest('#part2') || element.closest('#part3');
+        const textContentForId = element.textContent.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]+/g, '');
+        const triggerIdSuffix = textContentForId || `untitled-${index}`;
+        const triggerId = useSimpleToggle ? `subTitleAppearTrigger-simple-${index}` : `subTitleAppearTrigger-${triggerIdSuffix}-${index}`;
+        
+        let splitInstance;
+        try {
+            splitInstance = new SplitText(element, { type: "chars" }); splitSubTitles.push(splitInstance);
+            gsap.set(element, { autoAlpha: 1 });
+
+            if (useSimpleToggle) {
+                if (splitInstance.chars && splitInstance.chars.length > 0) {
+                    const parentInfo = element.closest('.part2-info, .part3-info'); 
+                    if (parentInfo) gsap.set(parentInfo, { autoAlpha: 1 });
+                    
+                    ScrollTrigger.create({ 
+                        id: triggerId, 
+                        trigger: element, 
+                        start: "top 85%",
+                        toggleActions: "play none none reverse",
+                        invalidateOnRefresh: true,
+                        onEnter: () => gsap.fromTo(splitInstance.chars, { opacity: 0, y: -60 }, { opacity: 1, y: 0, color: '', duration: 0.6, ease: "bounce.out", stagger: 0.08, overwrite: true }),
+                        onLeaveBack: () => gsap.to(splitInstance.chars, { opacity: 0, y: -60, duration: 0.3, ease: "power1.in", stagger: { each: 0.04, from: "start" } }),
+                    });
+                } else gsap.set(element, { autoAlpha: 1, y: 0 });
+            } else {
+                ScrollTrigger.create({ id: triggerId, trigger: element, start: "top 85%", toggleActions: "restart reverse restart reverse", invalidateOnRefresh: true,
+                    onEnter: () => gsap.fromTo(splitInstance.chars, { opacity: 0, y: -60 }, { opacity: 1, y: 0, duration: 0.6, ease: "bounce.out", stagger: 0.08, overwrite: true }),
+                    onLeave: () => gsap.to(splitInstance.chars, { opacity: 0, y: 70, duration: 0.3, ease: "power1.in", stagger: { each: 0.04, from: "end" }, overwrite: true }),
+                    onEnterBack: () => gsap.fromTo(splitInstance.chars, { opacity: 0, y: -60 }, { opacity: 1, y: 0, duration: 0.6, ease: "bounce.out", stagger: 0.08, overwrite: true }),
+                    onLeaveBack: () => gsap.to(splitInstance.chars, { opacity: 0, y: -60, duration: 0.3, ease: "power1.in", stagger: { each: 0.04, from: "start" }, overwrite: true })
+                });
+            }
+        } catch (e) { console.error(`Error with SplitText/ScrollTrigger for .sub-title (${triggerId}):`, element, e); gsap.set(element, { autoAlpha: 1, y: 0 }); }
+    });
+ }
+
+function togglePart3Triggers(enable) {
+// ... (기존 코드와 동일)
+    const idsToToggle = [
+        'splineScrollTrigger-part3',
+        'mainPageBackgroundChangeTrigger-part3',
+        'barMorphTrigger-part3',
+        'outroContentAllTrigger',
+        'shaderScrollTrigger-part3' 
+    ];
+
+    idsToToggle.forEach(id => {
+        const trigger = ScrollTrigger.getById(id);
+        if (trigger) {
+            if (enable && !trigger.enabled) {
+                trigger.enable(false);
+            } else if (!enable && trigger.enabled) {
+                trigger.disable(false);
+            }
+        }
+    });
+
+    ScrollTrigger.getAll().forEach(st => {
+        if (st.vars.id && typeof st.vars.id === 'string' && st.vars.id.includes('subTitleAppearTrigger-simple')) {
+            if (enable && !st.enabled) {
+                st.enable(false);
+            } else if (!enable && st.enabled) {
+                st.disable(false);
+            }
+        }
+    });
+}
+
+function setupWorksHorizontalScroll() {
+// ... (기존 코드와 동일)
+    if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;
+    const pinTargetElement = document.querySelector("#part2 .part2-info");
+    const list = document.querySelector("#part2 .works-list");
+    if (!pinTargetElement || !list) return;
+
+    const worksSubTitleElement = document.querySelector("#part2 .sub-title");
+    let worksTitleTrigger = null;
+    if (worksSubTitleElement) {
+        worksTitleTrigger = ScrollTrigger.getAll().find(st => st.trigger === worksSubTitleElement);
+    }
+
+    const getXAmount = () => (!list || !pinTargetElement || pinTargetElement.offsetWidth === 0) ? 0 : -(list.scrollWidth - pinTargetElement.offsetWidth + 40);
+    const getEndAmount = () => (!list || !pinTargetElement || pinTargetElement.offsetWidth === 0) ? "+=0" : "+=" + (list.scrollWidth - pinTargetElement.offsetWidth);
+    
+    gsap.to(list, { x: getXAmount, ease: "none", scrollTrigger: {
+            id: 'worksHorizontalScrollTrigger', trigger: pinTargetElement, pin: pinTargetElement, pinType: 'fixed', start: "center center", pinSpacing: true, end: getEndAmount, anticipatePin: 1, scrub: 0.3, invalidateOnRefresh: true,
+            onRefresh: (self) => { if (list) void list.offsetWidth; if (pinTargetElement) void pinTargetElement.offsetHeight; },
+            onEnter: () => {
+                if (worksTitleTrigger && worksTitleTrigger.enabled) worksTitleTrigger.disable(false);
+                togglePart3Triggers(false);
+            },
+            onLeave: () => {
+                if (worksTitleTrigger && !worksTitleTrigger.enabled) worksTitleTrigger.enable(false);
+                togglePart3Triggers(true);
+            },
+            onEnterBack: () => {
+                if (worksTitleTrigger && worksTitleTrigger.enabled) worksTitleTrigger.disable(false);
+                togglePart3Triggers(false);
+            },
+            onLeaveBack: () => {
+                if (worksTitleTrigger && !worksTitleTrigger.enabled) worksTitleTrigger.enable(false);
+                togglePart3Triggers(true);
+            }
+    }});
+ }
+
+function setupWorkItemAnimations() {
+// ... (기존 코드와 동일)
+    if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;
+
+    const workItems = gsap.utils.toArray("#part2 .work-item");
+    const horizontalScrollTrigger = ScrollTrigger.getById('worksHorizontalScrollTrigger');
+
+    if (!horizontalScrollTrigger || workItems.length === 0) {
+        console.warn("setupWorkItemAnimations: Could not find worksHorizontalScrollTrigger. Animations might not work as expected.");
+        return;
+    }
+
+    workItems.forEach((item, index) => {
+        gsap.set(item, { autoAlpha: 0, y: 75, scale: 0.8, rotationZ: -10 });
+
+        ScrollTrigger.create({
+            id: `work-item-anim-${index}`,
+            trigger: item,
+            containerAnimation: horizontalScrollTrigger.animation,
+            start: "left 95%",
+            toggleActions: "restart pause resume reverse",
+            onEnter: self => {
+                gsap.set(self.trigger, { willChange: 'transform, opacity' });
+                gsap.to(self.trigger, {
+                    autoAlpha: 1,
+                    y: 0,
+                    scale: 1,
+                    rotationZ: 0,
+                    duration: 0.6,
+                    ease: "back.out(1.4)",
+                    overwrite: true,
+                    onComplete: () => gsap.set(self.trigger, { clearProps: 'will-change' })
+                });
+            },
+            onLeaveBack: self => {
+                gsap.set(self.trigger, { willChange: 'transform, opacity' });
+                gsap.to(self.trigger, {
+                    autoAlpha: 0,
+                    y: 75,
+                    scale: 0.8,
+                    rotationZ: -10,
+                    duration: 0.4,
+                    ease: "power1.in",
+                    overwrite: true,
+                    onComplete: () => gsap.set(self.trigger, { clearProps: 'will-change' })
+                });
+            }
+        });
+    });
+}
+
+function setupHeaderLogoScrollAnimation() {
+// ... (기존 코드와 동일)
+    if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;
+    const headerLogo = document.querySelector("#header-placeholder .com-name-logo");
+    if (!headerLogo) {
+        return;
+    }
+    gsap.set(headerLogo, { autoAlpha: 0 });
+    ScrollTrigger.create({
+        id: 'headerLogoVisibilityTrigger',
+        trigger: "#hero",
+        start: "top top",
+        end: "bottom top",
+        invalidateOnRefresh: true,
+        onEnter: () => { gsap.to(headerLogo, { autoAlpha: 0, duration: 0.2, ease: "power1.out" }); },
+        onLeave: () => { gsap.to(headerLogo, { autoAlpha: 1, duration: 0.2, ease: "power1.in" }); },
+        onEnterBack: () => { gsap.to(headerLogo, { autoAlpha: 0, duration: 0.2, ease: "power1.out" }); },
+        onLeaveBack: () => { gsap.to(headerLogo, { autoAlpha: 0, duration: 0.2, ease: "power1.out" });}
+    });
+ }
+
+function setupMainPageBackgroundChangeAnimations() {
+// ... (기존 코드와 동일)
+    if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;
+    gsap.set(document.body, { backgroundColor: partBackgroundColors.hero }); 
+    ['part1', 'part2', 'part3'].forEach(partId => {
+        const sectionElement = document.getElementById(partId); const targetColor = partBackgroundColors[partId];
+        if (sectionElement && targetColor) {
+            ScrollTrigger.create({ id: `mainPageBackgroundChangeTrigger-${partId}`, trigger: sectionElement, start: "top center+=20%", end: "bottom center-=20%", invalidateOnRefresh: true,
+                onEnter: () => gsap.to(document.body, { backgroundColor: targetColor, duration: 0.8, ease: "sine.inOut" }),
+                onEnterBack: () => gsap.to(document.body, { backgroundColor: targetColor, duration: 0.8, ease: "sine.inOut" }),
+                onLeaveBack: () => { const prevColorKey = partId === 'part1' ? 'hero' : (partId === 'part2' ? 'part1' : 'part2'); gsap.to(document.body, { backgroundColor: partBackgroundColors[prevColorKey], duration: 0.8, ease: "sine.inOut" }); }
+            });
+        }
+    });
+ }
+
+function setupShaderScrollAnimation() {
+    if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined' || !shaderMaterial) return;
+    
+    // [수정] "Amaterasu" 룩을 위한 밝은 색상 팔레트
+    const colors = {
+        heroColor1: new THREE.Color(partBackgroundColors.hero), // #023047 (Dark Blue)
+        heroColor2: new THREE.Color("#219ebc"), // (Bright Cyan)
+        heroColor3: new THREE.Color("#8ecae6"), // (Sky Blue)
+
+        part1Color1: new THREE.Color(partBackgroundColors.part1), // #023047
+        part1Color2: new THREE.Color("#219ebc"),
+        part1Color3: new THREE.Color("#8ecae6"),
+
+        part2Color1: new THREE.Color(partBackgroundColors.part2), // #0b7a48
+        part2Color2: new THREE.Color("#1a9a6c"), 
+        part2Color3: new THREE.Color("#2ce0a6"), 
+
+        part3Color1: new THREE.Color(partBackgroundColors.part3), // #7a063c
+        part3Color2: new THREE.Color("#9a1a5c"), 
+        part3Color3: new THREE.Color("#f030a0"), 
+    };
+    
+    shaderMaterial.uniforms.uColor1.value.copy(colors.heroColor1);
+    shaderMaterial.uniforms.uColor2.value.copy(colors.heroColor2);
+    shaderMaterial.uniforms.uColor3.value.copy(colors.heroColor3);
+    
+    const commonScrub = 1.5;
+
+     ScrollTrigger.create({
+// ... (기존 코드와 동일)
+        id: 'shaderScrollTrigger-part1',
+        trigger: "#part1",
+        start: "top 80%",
+        end: "top 30%",
+        scrub: commonScrub,
+        invalidateOnRefresh: true,
+        onUpdate: (self) => {
+            shaderMaterial.uniforms.uColor1.value.copy(colors.part1Color1);
+            shaderMaterial.uniforms.uColor2.value.copy(colors.part1Color2);
+            shaderMaterial.uniforms.uColor3.value.copy(colors.part1Color3);
+        }
+    });
+    
+    ScrollTrigger.create({
+// ... (기존 코드와 동일)
+        id: 'shaderScrollTrigger-part2',
+        trigger: "#part2",
+        start: "top 80%",
+        end: "top 30%",
+        scrub: commonScrub,
+        invalidateOnRefresh: true,
+        onUpdate: (self) => {
+            shaderMaterial.uniforms.uColor1.value.lerpColors(colors.part1Color1, colors.part2Color1, self.progress);
+            shaderMaterial.uniforms.uColor2.value.lerpColors(colors.part1Color2, colors.part2Color2, self.progress);
+            shaderMaterial.uniforms.uColor3.value.lerpColors(colors.part1Color3, colors.part2Color3, self.progress);
+        }
+    });
+
+    ScrollTrigger.create({
+// ... (기존 코드와 동일)
+        id: 'shaderScrollTrigger-part3',
+        trigger: "#part3",
+        start: "top 80%",
+        end: "top 30%",
+        scrub: commonScrub,
+        invalidateOnRefresh: true,
+        onUpdate: (self) => {
+            shaderMaterial.uniforms.uColor1.value.lerpColors(colors.part2Color1, colors.part3Color1, self.progress);
+            shaderMaterial.uniforms.uColor2.value.lerpColors(colors.part2Color2, colors.part3Color2, self.progress);
+            shaderMaterial.uniforms.uColor3.value.lerpColors(colors.part2Color3, colors.part3Color3, self.progress);
+        }
+    });
+}
+
+
+// [수정] GLTF 스크롤 애니메이션 (시각적 좌표 기준 수동 조정)
+function setupGltfScrollAnimations(isDesktopView) {
+    if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined' || !modelContainer) return;
+    
+    splineTimelines.forEach(tl => tl.kill()); 
+    splineTimelines = [];
+    
+    // Hero timeline (image_7b6abe.jpg)
+    const heroTimeline = gsap.timeline({ 
+        scrollTrigger: { 
+            id: 'splineScrollTrigger-hero', 
+            trigger: "#hero", 
+            start: "top top", // [수정] 시작점 변경
+            end: "bottom bottom", 
+            scrub: 0.5,
+            invalidateOnRefresh: true, 
+        }
+    });
+
+    heroTimeline.to(modelContainer.position, {
+        x: HERO_POS.x,
+        y: HERO_POS.y,
+        z: HERO_POS.z
+    }, 0)
+    .to(modelContainer.rotation, { 
+        x: degToRad(0), 
+        y: degToRad(-15), // [수정] 원본 시각
+        z: degToRad(0) 
+    }, 0)
+    .to(modelContainer.scale, { 
+        x: HERO_SCALE,
+        y: HERO_SCALE, 
+        z: HERO_SCALE 
+    }, 0);
+    splineTimelines.push(heroTimeline);
+
+    // part1 timeline (image_7b6dbd.jpg)
+    if (document.getElementById('part1')) {
+        const part1Timeline = gsap.timeline({ 
+            scrollTrigger: { 
+                id: 'splineScrollTrigger-part1', 
+                trigger: "#part1", 
+                start: "top 70%", 
+                end: "center bottom", 
+                scrub: 1, 
+                invalidateOnRefresh: true, 
+            }
+        });
+        
+        part1Timeline.to(modelContainer.position, {
+            x: PART1_POS.x,
+            y: PART1_POS.y,
+            z: PART1_POS.z 
+        }, 0)
+        .to(modelContainer.rotation, { 
+            x: degToRad(30),  // [수정] 원본 시각
+            y: degToRad(120), 
+            z: degToRad(15) 
+        }, 0)
+        .to(modelContainer.scale, { 
+            x: PART1_SCALE,
+            y: PART1_SCALE, 
+            z: PART1_SCALE 
+        }, 0);
+        splineTimelines.push(part1Timeline);
+    }
+
+    // part2 timeline (image_7b6ddc.jpg)
+    if (document.getElementById('part2')) {
+        const part2Timeline = gsap.timeline({ 
+            scrollTrigger: { 
+                id: "part2SplineScrollTrigger", 
+                trigger: "#part2", 
+                start: "top 85%", 
+                end: "top 30%", 
+                scrub: 1, 
+                invalidateOnRefresh: true, 
+            }
+        });
+        
+        part2Timeline.to(modelContainer.position, {
+            x: PART2_POS.x,
+            y: PART2_POS.y,
+            z: PART2_POS.z 
+        }, 0)
+        .to(modelContainer.rotation, { 
+            x: degToRad(-20), // [수정] 원본 시각
+            y: degToRad(200), 
+            z: degToRad(-10) 
+        }, 0)
+        .to(modelContainer.scale, { 
+            x: PART2_SCALE,
+            y: PART2_SCALE, 
+            z: PART2_SCALE 
+        }, 0);
+        splineTimelines.push(part2Timeline);
+    }
+
+    // part3 timeline (image_7b6dfd.jpg)
+    if (document.getElementById('part3')) {
+        const part3Timeline = gsap.timeline({ 
+            scrollTrigger: { 
+                id: 'splineScrollTrigger-part3', 
+                trigger: "#part3", 
+                start: "top 30%", 
+                end: "center bottom", 
+                scrub: 1, 
+                invalidateOnRefresh: true, 
+            }
+        });
+        
+        part3Timeline.to(modelContainer.position, {
+            x: PART3_POS.x,
+            y: PART3_POS.y,
+            z: PART3_POS.z
+        }, 0)
+        .to(modelContainer.rotation, { 
+            x: degToRad(100), // [수정] 원본 시각
+            y: degToRad(45), 
+            z: degToRad(0) 
+        }, 0)
+        .to(modelContainer.scale, { 
+            x: PART3_SCALE,
+            y: PART3_SCALE, 
+            z: PART3_SCALE 
+        }, 0);
+        splineTimelines.push(part3Timeline);
+    }
+}
+
+function setupAdvantageCardAnimations() {
+// ... (기존 코드와 동일)
+    if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;
+    const cards = gsap.utils.toArray("#part1 .advantage-card, #part1 .integrated-value-card");
+    
+    cards.forEach((card, index) => {
+        gsap.set(card, { autoAlpha: 0, y: 50 });
+        
+        ScrollTrigger.create({
+            id: `advantageCardTrigger-${index}`,
+            trigger: card,
+            start: "top 85%",
+            end: "bottom 15%",
+            invalidateOnRefresh: true,
+            onEnter: () => {
+                gsap.set(card, { willChange: 'transform, opacity' });
+                gsap.to(card, {
+                    autoAlpha: 1, y: 0, duration: 0.6, ease: "power2.out", delay: index * 0.1, overwrite: true,
+                    onComplete: () => gsap.set(card, { clearProps: 'will-change' })
+                });
+            },
+            onLeave: () => {
+                gsap.set(card, { willChange: 'transform, opacity' });
+                gsap.to(card, {
+                    autoAlpha: 0, y: 50, duration: 0.3, ease: "power1.in", overwrite: true,
+                    onComplete: () => gsap.set(card, { clearProps: 'will-change' })
+                });
+            },
+            onEnterBack: () => {
+                gsap.set(card, { willChange: 'transform, opacity' });
+                gsap.to(card, {
+                    autoAlpha: 1, y: 0, duration: 0.6, ease: "power2.out", delay: index * 0.1, overwrite: true,
+                    onComplete: () => gsap.set(card, { clearProps: 'will-change' })
+                });
+            },
+            onLeaveBack: () => {
+                gsap.set(card, { willChange: 'transform, opacity' });
+                gsap.to(card, {
+                    autoAlpha: 0, y: 50, duration: 0.3, ease: "power1.in", overwrite: true,
+                    onComplete: () => gsap.set(card, { clearProps: 'will-change' })
+                });
+            }
+        });
+    });
+}
+
+function setupOutroContentAnimation() {
+// ... (기존 코드와 동일)
+    if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;
+    const outroContentContainer = document.querySelector("#part3 .outro-content"); if (!outroContentContainer) return;
+    const part3Info = outroContentContainer.closest('.part3-info'); if (part3Info) gsap.set(part3Info, { autoAlpha: 1 });
+    gsap.set(outroContentContainer, { autoAlpha: 1 });
+    const elementsToAnimate = gsap.utils.toArray(outroContentContainer.children); if (elementsToAnimate.length === 0) return;
+    gsap.set(elementsToAnimate, { autoAlpha: 0, y: 40 });
+    
+    ScrollTrigger.create({
+        id: `outroContentAllTrigger`,
+        trigger: outroContentContainer,
+        start: "top 80%",
+        invalidateOnRefresh: true,
+        toggleActions: "play none none reverse",
+        onEnter: () => {
+            gsap.set(elementsToAnimate, { willChange: 'transform, opacity' });
+            gsap.to(elementsToAnimate, {
+                autoAlpha: 1, y: 0, color: '', duration: 0.5, ease: "power2.out", stagger: 0.15,
+                onComplete: () => gsap.set(elementsToAnimate, { clearProps: 'will-change' })
+            });
+        },
+        onLeaveBack: () => {
+            gsap.set(elementsToAnimate, { willChange: 'transform, opacity' });
+            gsap.to(elementsToAnimate, {
+                autoAlpha: 0, y: 40, duration: 0.3, ease: "power1.in",
+                onComplete: () => gsap.set(elementsToAnimate, { clearProps: 'will-change' })
+            });
+        },
+    });
+}
+
+function setupScrollToTopButton() {
+// ... (기존 코드와 동일, 색상 수정)
+    const scrollToTopBtn = document.getElementById("scrollToTopBtn");
+    if (!scrollToTopBtn) return;
+
+    window.addEventListener("scroll", () => {
+        if (window.scrollY > window.innerHeight / 2) {
+            if (!scrollToTopBtn.classList.contains("show")) {
+                scrollToTopBtn.classList.add("show");
+            }
+        } else {
+            if (scrollToTopBtn.classList.contains("show")) {
+                scrollToTopBtn.classList.remove("show");
+            }
+        }
+    });
+
+    scrollToTopBtn.addEventListener("click", () => {
+        const triggers = typeof ScrollTrigger !== 'undefined' ? ScrollTrigger.getAll() : [];
+        triggers.forEach(trigger => trigger.disable(true));
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        gsap.set(document.body, { backgroundColor: partBackgroundColors.hero });
+        
+        if(shaderMaterial) {
+            // [수정] 밝은 색상으로 리셋
+            const heroColor1 = new THREE.Color(partBackgroundColors.hero);
+            const heroColor2 = new THREE.Color("#219ebc");
+            const heroColor3 = new THREE.Color("#8ecae6");
+            shaderMaterial.uniforms.uColor1.value.copy(heroColor1);
+            shaderMaterial.uniforms.uColor2.value.copy(heroColor2);
+            shaderMaterial.uniforms.uColor3.value.copy(heroColor3);
+        }
+
+        const scrollIcon = document.querySelector(".scroll-icon");
+        if (scrollIcon) {
+            gsap.set(scrollIcon, { autoAlpha: 1 });
+        }
+        const headerLogo = document.querySelector("#header-placeholder .com-name-logo");
+        if (headerLogo) {
+            gsap.set(headerLogo, { autoAlpha: 0 });
+        }
+
+        setTimeout(() => {
+            triggers.forEach(trigger => trigger.enable());
+            if (typeof ScrollTrigger !== 'undefined') {
+                ScrollTrigger.refresh(true);
+            }
+        }, 100); 
+    });
+}
+
+function setupScrollIconAnimation() {
+// ... (기존 코드와 동일)
+    if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;
+    const scrollIcon = document.querySelector(".scroll-icon");
+    if (!scrollIcon) return;
+    const existingTrigger = ScrollTrigger.getById('scrollIconVisibilityTrigger');
+    if (existingTrigger) {
+        existingTrigger.kill();
+    }
+    ScrollTrigger.create({
+        id: 'scrollIconVisibilityTrigger',
+        trigger: document.body,
+        start: 1,
+        end: "max",
+        invalidateOnRefresh: true,
+        onEnter: () => gsap.to(scrollIcon, { autoAlpha: 0, duration: 0.2 }),
+        onLeaveBack: () => gsap.to(scrollIcon, { autoAlpha: 1, duration: 0.2 }),
+    });
+ }
+
+function populateWorksList() {
+// ... (기존 코드와 동일)
+    const worksListContainer = document.querySelector("#part2 .works-list");
+    if (!worksListContainer) {
+        console.error("populateWorksList: .works-list element not found.");
+        return;
+    }
+    worksListContainer.innerHTML = '';
+    worksData.forEach(work => {
+        const listItem = document.createElement('li');
+        listItem.classList.add('work-item');
+
+        const link = document.createElement('a');
+        link.href = buildUrl(`/page/works_details/works-detail.html?id=${work.id}`);
+        link.setAttribute('aria-label', `View Project ${work.title}`);
+
+        const thumbnailDiv = document.createElement('div');
+        thumbnailDiv.classList.add('work-item-thumbnail');
+        const thumbnailImg = document.createElement('img');
+        thumbnailImg.src = buildUrl(work.listImage);
+        thumbnailImg.alt = `[프로젝트 ${work.title} 썸네일]`;
+        thumbnailImg.onerror = function() {
+            this.onerror = null;
+            this.src = `https://placehold.co/600x450/cccccc/333333?text=Image+Not+Found`;
+        };
+        thumbnailDiv.appendChild(thumbnailImg);
+
+        const captionDiv = document.createElement('div');
+        captionDiv.classList.add('work-item-caption');
+        const titleHeading = document.createElement('h3');
+        titleHeading.textContent = work.title;
+        const serviceParagraph = document.createElement('p');
+        serviceParagraph.textContent = work.service.split('・')[0];
+        captionDiv.appendChild(titleHeading);
+        captionDiv.appendChild(serviceParagraph);
+
+        link.appendChild(thumbnailDiv);
+        link.appendChild(captionDiv);
+        listItem.appendChild(link);
+
+        worksListContainer.appendChild(listItem);
+    });
+ }
+
+// [신규] Three.js 씬 초기화 함수
+function initThreeScene() {
+    return new Promise((resolve, reject) => {
+        const canvas = document.getElementById("canvas3d");
+        if (!canvas) return reject(new Error("Canvas element #canvas3d not found."));
+
+        threeScene = new THREE.Scene();
+        // [수정] 카메라 Z 위치를 5로 수정 (너무 멈 문제 해결)
+        threeCamera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+        threeCamera.position.z = 0.01; 
+
+        threeRenderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+        threeRenderer.setSize(window.innerWidth, window.innerHeight);
+        threeRenderer.setPixelRatio(window.devicePixelRatio);
+        threeRenderer.setClearColor(0x000000, 0); 
+
+        // 1. 셰이더 배경 (전체 화면 Plane)
+        shaderMaterial = new THREE.ShaderMaterial({
+            vertexShader: vertexShader,
+            fragmentShader: fragmentShader,
+            uniforms: {
+                uTime: { value: 0.0 },
+                // [수정] 밝은 "Amaterasu" 색상으로 초기화
+                uColor1: { value: new THREE.Color(partBackgroundColors.hero) },
+                uColor2: { value: new THREE.Color("#219ebc") },
+                uColor3: { value: new THREE.Color("#8ecae6") },
+            },
+            depthWrite: false 
+        });
+
+        const shaderGeometry = new THREE.PlaneGeometry(2, 2); 
+        const shaderPlane = new THREE.Mesh(shaderGeometry, shaderMaterial);
+        shaderPlane.renderOrder = -1; 
+        threeScene.add(shaderPlane);
+
+        // 2. 조명 (역광 효과)
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 2.0); 
+        hemiLight.position.set(0, 0, 10);
+        threeScene.add(hemiLight);
+
+        const backLight = new THREE.DirectionalLight(0xffffff, 5.0); 
+        backLight.position.set(0, 5, -10); 
+        threeScene.add(backLight);
+
+        // [수정] 림라이트 강도 대폭 상향 (역광 효과)
+        const rimLight = new THREE.DirectionalLight(0xaaaaff, 15.0); 
+        rimLight.position.set(2, 2, -5);
+        threeScene.add(rimLight);
+        rimLight.target.position.set(0, 0, 0);
+        threeScene.add(rimLight.target);
+
+        // 3. GLTF 모델 로드
+        modelContainer = new THREE.Group();
+        threeScene.add(modelContainer);
+        const loader = new GLTFLoader();
+        
+        loader.load(
+            'assets/images/win_modem_modeling.gltf', 
+            (gltf) => {
+                gltfModel = gltf.scene;
+                
+                // [수정] 재질: 어둡지만 광택있는 금속(모뎀)과 무광(케이블)
+                const modemMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x1a1a1a,    // 아주 어두운 회색
+                    metalness: 0.9,     // 금속성
+                    roughness: 0.4,     // 약간 거칠게 (반사를 퍼트림)
+                });
+                
+                const cableMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x050505,    // 거의 검은색
+                    metalness: 0.1,
+                    roughness: 0.8,     
+                });
+                
+                gltfModel.traverse((child) => {
+                    if (child.isMesh) {
+                        // console.log("Found mesh:", child.name); 
+                        
+                        if (child.name.includes("Cable") || child.name.includes("cable")) {
+                            child.material = cableMaterial;
+                        } else {
+                            // 케이블이 아니면 모두 (어둡고 반사있는) 모뎀 재질로
+                            child.material = modemMaterial;
+                        }
+                        child.renderOrder = 0; 
+                    }
+                });
+
+                // 모델 크기 및 위치 자동 조정 (모델을 1x1x1 크기로 정규화)
+                const box = new THREE.Box3().setFromObject(gltfModel);
+                const size = box.getSize(new THREE.Vector3());
+                const center = box.getCenter(new THREE.Vector3());
+                
+                const maxDim = Math.max(size.x, size.y, size.z);
+                const scale = 1.0 / maxDim;
+                gltfModel.scale.set(scale, scale, scale);
+                
+                box.setFromObject(gltfModel); 
+                box.getCenter(center); 
+                gltfModel.position.sub(center); 
+                
+                modelContainer.add(gltfModel);
+                
+                // 모델 컨테이너의 초기 상태 설정 (인트로 애니메이션 시작점)
+                modelContainer.position.set(0, 0, 0); 
+                modelContainer.rotation.set(degToRad(45), degToRad(-90), degToRad(0)); // [수정] 인트로 시작 회전
+                modelContainer.scale.set(INTRO_FROM_SCALE, INTRO_FROM_SCALE, INTRO_FROM_SCALE);
+                
+                console.log("GLTF model loaded and centered.");
+                resolve(); 
+            },
+            undefined, 
+            (error) => {
+                console.error("GLTF 모델 로드 중 오류 발생:", error);
+                reject(error); 
+            }
+        );
+        
+        window.addEventListener('resize', onThreeSceneResize);
+    });
+}
+
+// [신규] Three.js 씬 리사이즈 핸들러
+function onThreeSceneResize() {
+// ... (기존 코드와 동일)
+    if (!threeCamera || !threeRenderer) return;
+
+    threeCamera.aspect = window.innerWidth / window.innerHeight;
+    threeCamera.updateProjectionMatrix();
+    threeRenderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+// [신규] Three.js 애니메이션 루프
+function animateThreeScene() {
+// ... (기존 코드와 동일)
+    if (!threeRenderer || !threeScene || !threeCamera) return;
+    
+    requestAnimationFrame(animateThreeScene);
+    
+    const delta = clock.getDelta();
+    
+    if (shaderMaterial) {
+        shaderMaterial.uniforms.uTime.value += delta;
+    }
+    
+    threeCamera.manual = true; 
+    
+    threeRenderer.autoClear = false; 
+    threeRenderer.clear(); 
+    
+    const shaderPlane = threeScene.getObjectByProperty('material', shaderMaterial);
+    if(shaderPlane) {
+        threeCamera.manual = false; 
+        threeRenderer.render(threeScene, threeCamera);
+        threeCamera.manual = true;
+    }
+
+    threeRenderer.clearDepth(); 
+    
+    threeRenderer.render(threeScene, threeCamera);
+}
+
+
+async function initializeHeavyAssets() {
+// ... (기존 코드와 동일)
+    try {
+        const splineCanvas = document.getElementById("canvas3d");
+        if (splineCanvas) gsap.set(splineCanvas, { autoAlpha: 0 });
+
+        await initThreeScene();
+
+    } catch (error) {
+        console.error("Error initializing heavy assets (Three.js):", error);
+        return Promise.reject(error);
+    }
+}
+
+function onHeroIntroComplete() {
+// ... (기존 코드와 동일)
+    if (!initialSetupDone) {
+        setupResponsiveScrollTriggers();
+        initialSetupDone = true;
+    }
+
+    enableScrollInteraction();
+
+    const menuIcon = document.querySelector(".menu-icon");
+    if (menuIcon) gsap.to(menuIcon, { duration: 0.8, autoAlpha: 1, ease: "power2.out" });
+
+    const scrollIcon = document.querySelector(".scroll-icon");
+    if (scrollIcon) gsap.to(scrollIcon, { duration: 0.8, autoAlpha: 1, ease: "power2.out" });
+
+    if (typeof ScrollTrigger !== 'undefined') {
+        ScrollTrigger.refresh(true);
+    }
+    
+    gsap.delayedCall(0.1, () => {
+        heroHeadlineTriggerEnabled = true;
+    });
+}
+
+// [수정] GLTF 인트로 애니메이션 (새로운 좌표계)
+function playGltfIntroAnimation() {
+    const splineCanvas = document.getElementById("canvas3d"); 
+    if (!splineCanvas || !modelContainer) {
+        onHeroIntroComplete();
+        return;
+    }
+
+    const isMobileViewInitial = window.innerWidth <= 767;
+    const introTl = gsap.timeline({
+        onComplete: onHeroIntroComplete
+    });
+
+    introTl.to(splineCanvas, { autoAlpha: 1, duration: 1 }, 0);
+    
+    // [수정] 새로운 스케일 상수 사용
+    introTl.to(modelContainer.scale, {
+        x: HERO_SCALE,
+        y: HERO_SCALE,
+        z: HERO_SCALE,
+        duration: 1.5,
+        ease: "power3.out"
+    }, "<+0.1");
+    
+    // [수정] Hero 최종 회전값 (image_7b6abe.jpg)
+    introTl.to(modelContainer.rotation, {
+        x: degToRad(0), 
+        y: degToRad(-15), 
+        z: degToRad(0),
+        duration: 1.5,
+        ease: "power3.out"
+    }, "<");
+
+    // [수정] Hero 최종 위치값 (image_7b6abe.jpg)
+    introTl.to(modelContainer.position, {
+        x: HERO_POS.x,
+        y: HERO_POS.y,
+        z: HERO_POS.z,
+        duration: 1.5,
+        ease: "power3.out"
+    }, "<");
+}
+
+
+// 메인 시퀀스 실행
+async function runMainPageSequence() {
+// ... (기존 코드와 동일)
+    const heavyAssetsPromise = initializeHeavyAssets();
+    const fontsPromise = document.fonts.ready;
+    
+    await runLoaderSequence('.part-container');
+    
+    const comNameElement = document.querySelector(".com-name-ani");
+    const heroTextBlock = document.querySelector('.hero-text-block');
+
+    if (!comNameElement || !heroTextBlock) {
+        console.error("Missing critical hero text elements for intro animation.");
+        onLightIntroComplete(heavyAssetsPromise); 
+        return;
+    }
+
+    try {
+        await Promise.all([heavyAssetsPromise, fontsPromise]);
+    } catch (error) {
+        console.error("Failed to await heavy assets or fonts, proceeding anyway...", error);
+    }
+    
+    gsap.set(comNameElement, { autoAlpha: 0 });
+    gsap.set(".headline", { autoAlpha: 0 });
+    gsap.set(".headline div", { autoAlpha: 0 });
+
+    const masterIntroTimeline = gsap.timeline({ onComplete: onLightIntroComplete, onCompleteParams: [heavyAssetsPromise] });
+    
+    if (comNameElement.parentNode !== heroTextBlock) {
+        heroTextBlock.prepend(comNameElement);
+    }
+    gsap.set(comNameElement, {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        transform: 'translateY(-100%)',
+        autoAlpha: 1
+    });
+
+    let finalPositions = [];
+    let tempSplit;
+    try {
+        tempSplit = new SplitText(comNameElement, { type: 'chars' });
+        if (tempSplit.chars) {
+            finalPositions = tempSplit.chars.map(char => {
+                const rect = char.getBoundingClientRect();
+                return { x: rect.left, y: rect.top };
+            });
+        }
+        tempSplit.revert();
+    } catch (e) {
+        console.error("Failed to split text for measurement:", e);
+    }
+    gsap.set(comNameElement, { autoAlpha: 0 });
+
+    gsap.set(comNameElement, {
+        position: 'fixed',
+        top: '50%',
+        left: '50%',
+        xPercent: -50,
+        yPercent: -50,
+        transform: 'none',
+        autoAlpha: 1
+    });
+    try {
+        splitComName = new SplitText(comNameElement, { type: "chars", position: "absolute" });
+    } catch (e) {
+        splitComName = null;
+        console.error("Failed to split text for animation:", e);
+    }
+
+    gsap.set(comNameElement, { willChange: 'transform, opacity' });
+
+    if (splitComName && splitComName.chars && finalPositions.length === splitComName.chars.length) {
+        masterIntroTimeline.from(splitComName.chars, {
+            y: -50,
+            opacity: 0,
+            duration: 0.8,
+            ease: 'back.out(2)',
+            stagger: 0.1
+        });
+
+        masterIntroTimeline.to(splitComName.chars, {
+            duration: 1.2,
+            x: (i, el) => finalPositions[i].x - el.getBoundingClientRect().left,
+            y: (i, el) => finalPositions[i].y - el.getBoundingClientRect().top,
+            ease: 'power3.inOut',
+            stagger: 0.06
+        }, "+=0.02");
+
+        masterIntroTimeline.call(() => {
+            if (splitComName) {
+                splitComName.revert();
+                splitComName = null;
+                gsap.set(comNameElement, {
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    transform: 'translateY(-100%)',
+                    autoAlpha: 1
+                });
+            }
+        });
+    } else {
+        masterIntroTimeline.to(comNameElement, { autoAlpha: 1, duration: 1 });
+    }
+
+    masterIntroTimeline.call(() => {
+        gsap.set(comNameElement, { clearProps: 'will-change' });
+    }, null, ">");
+
+    const headlineStartTime = ">-0.2";
+    masterIntroTimeline
+        .set(".headline", { autoAlpha: 1 }, headlineStartTime)
+        .from(".headline", { xPercent: -100, duration: 0.8, ease: "power3.out" }, "<")
+        .addLabel("startHeadlineChars", ">-0.2");
+
+    const headlineDivs = document.querySelectorAll(".headline div");
+    if (headlineDivs.length > 0) {
+        gsap.set(headlineDivs, { willChange: 'transform, opacity' });
+
+        splitHeadlineChars.forEach(st => st?.revert());
+        splitHeadlineChars = [];
+        headlineDivs.forEach((divElement) => {
+            gsap.set(divElement, { autoAlpha: 1, overflow: 'hidden' });
+            try {
+                const lineSplit = new SplitText(divElement, { type: "chars", charsClass: "headline-char" });
+                if (lineSplit.chars && lineSplit.chars.length > 0) {
+                    splitHeadlineChars.push(lineSplit);
+                }
+            } catch (e) {
+                console.error("Error splitting headline chars in intro:", e);
+            }
+        });
+
+        splitHeadlineChars.forEach((lineSplit, lineIndex) => {
+            if (lineSplit.chars && lineSplit.chars.length > 0) {
+                gsap.set(lineSplit.chars, { xPercent: 100, autoAlpha: 0 });
+                masterIntroTimeline.to(lineSplit.chars,
+                    { xPercent: 0, autoAlpha: 1, duration: 0.6, stagger: 0.1, ease: "circ.out" },
+                    `startHeadlineChars+=${lineIndex * 0.48}`
+                );
+            }
+        });
+        const emElements = document.querySelectorAll(".headline div em");
+        if (emElements.length > 0) {
+            gsap.set(emElements, {clearProps: "color"});
+            masterIntroTimeline.to(emElements, { color: "#FFFF00", duration: 0.3, stagger: 0.05, ease: "power1.inOut" }, ">-0.2");
+        }
+        
+        masterIntroTimeline.call(() => gsap.set(headlineDivs, { clearProps: 'will-change' }), null, ">");
+    }
+}
+
+async function onLightIntroComplete(heavyAssetsPromise) {
+// ... (기존 코드와 동일)
+    window.scrollTo(0, 0);
+
+    try {
+        await Promise.all([heavyAssetsPromise, document.fonts.ready]);
+
+        if (threeScene) {
+            animateThreeScene();
+        }
+        
+        if (gltfModel) {
+            playGltfIntroAnimation();
+        } else {
+            onHeroIntroComplete();
+        }
+
+    } catch (error) {
+        console.error("Failed to start animations for heavy assets or fonts:", error);
+        onHeroIntroComplete();
+    }
+}
+
+async function setupAllScrollTriggers(isDesktopView) {
+// ... (기존 코드와 동일)
+    await document.fonts.ready;
+
+    const elementsToClear = ["#part2 .part2-info", "#part2 .works-list", "#part2 .works-list-container"];
+    elementsToClear.forEach(selector => { const el = document.querySelector(selector); if (el) gsap.set(el, { clearProps: "all" }); });
+    gsap.set(document.body, { clearProps: "backgroundColor" });
+
+    const comNameElement = document.querySelector(".com-name-ani");
+    if (comNameElement) {
+        comNameElement.classList.remove('scrolled');
+        if (splitComName && splitComName.revert) {
+            splitComName.revert();
+            splitComName = null;
+        }
+        gsap.set(comNameElement, {
+            clearProps: "top,left,right,bottom,x,y,xPercent,yPercent,zIndex",
+            autoAlpha: 1,
+            position: 'absolute',
+            top: '0px',
+            left: '0px',
+            transform: 'translateY(-100%)'
+        });
+    }
+    
+    setupMainPageBackgroundChangeAnimations();
+    setupShaderScrollAnimation();
+    if (modelContainer) setupGltfScrollAnimations(isDesktopView);
+    setupAdvantageCardAnimations();
+    setupOutroContentAnimation();
+    setupHeaderLogoScrollAnimation();
+    setupHeroHeadlineScrollTrigger();
+    setupSubTitleAnimation();
+    setupWorksHorizontalScroll();
+    setupWorkItemAnimations();
+    setupScrollToTopButton();
+    setupScrollIconAnimation();
+    
+    if (typeof ScrollTrigger !== 'undefined') {
+        ScrollTrigger.refresh();
+    }
+    if (initialSetupDone) heroHeadlineTriggerEnabled = true;
+}
+
+function setupResponsiveScrollTriggers() {
+// ... (기존 코드와 동일)
+    if (typeof ScrollTrigger === 'undefined') return;
+    ScrollTrigger.matchMedia({
+        "(min-width: 768px)": function() {
+            killAllScrollTriggers();
+            heroHeadlineTriggerEnabled = false;
+            splineTimelines.forEach(tl => tl.kill()); splineTimelines = [];
+            splitSubTitles.forEach(st => st?.revert()); splitSubTitles = [];
+            if (splitComName) { splitComName.revert(); splitComName = null; }
+            splitHeadlineChars.forEach(st => st?.revert()); splitHeadlineChars = [];
+            setupAllScrollTriggers(true);
+            return function() {
+                killAllScrollTriggers();
+                heroHeadlineTriggerEnabled = false;
+                splineTimelines.forEach(tl => tl.kill()); splineTimelines = [];
+                splitSubTitles.forEach(st => st?.revert()); splitSubTitles = [];
+                if (splitComName) { splitComName.revert(); splitComName = null; }
+                splitHeadlineChars.forEach(st => st?.revert()); splitHeadlineChars = [];
+            };
+        },
+        "(max-width: 767px)": function() {
+            killAllScrollTriggers();
+            heroHeadlineTriggerEnabled = false;
+            splineTimelines.forEach(tl => tl.kill()); splineTimelines = [];
+            splitSubTitles.forEach(st => st?.revert()); splitSubTitles = [];
+            if (splitComName) { splitComName.revert(); splitComName = null; }
+            splitHeadlineChars.forEach(st => st?.revert()); splitHeadlineChars = [];
+            setupAllScrollTriggers(false);
+            return function() {
+                killAllScrollTriggers();
+                heroHeadlineTriggerEnabled = false;
+                splineTimelines.forEach(tl => tl.kill()); splineTimelines = [];
+                splitSubTitles.forEach(st => st?.revert()); splitSubTitles = [];
+                if (splitComName) { splitComName.revert(); splitComName = null; }
+                splitHeadlineChars.forEach(st => st?.revert()); splitHeadlineChars = [];
+            };
+        }
+    });
+}
+
+// --- Main Sequence (수정) ---
+document.addEventListener('DOMContentLoaded', async () => {
+    setViewportHeight();
+    window.scrollTo(0, 0);
+    setupScrollRestoration();
+    disableScrollInteraction(); 
+    
+    if (typeof ScrollTrigger !== 'undefined' && ScrollTrigger.addEventListener) {
+        ScrollTrigger.addEventListener("refresh", () => {
+            if (modelContainer && window.scrollY < 10) { 
+                // [수정] Refresh 시 Hero 상태로 강제 설정
+                gsap.set(modelContainer.position, {
+                    x: HERO_POS.x,
+                    y: HERO_POS.y,
+                    z: HERO_POS.z
+                });
+                gsap.set(modelContainer.rotation, { 
+                    x: degToRad(0), 
+                    y: degToRad(-15), 
+                    z: degToRad(0) 
+                });
+                gsap.set(modelContainer.scale, { 
+                    x: HERO_SCALE, 
+                    y: HERO_SCALE, 
+                    z: HERO_SCALE 
+                });
+            }
+        });
+    }
+    
+    try {
+        await loadCommonUI();
+        const headerLogoForEarlyHide = document.querySelector("#header-placeholder .com-name-logo");
+        if (headerLogoForEarlyHide) gsap.set(headerLogoForEarlyHide, { autoAlpha: 0 });
+
+        populateWorksList();
+
+        await document.fonts.ready;
+        runMainPageSequence().catch(error => {
+            console.error("Error in runMainPageSequence:", error);
+            hideLoaderOnError();
+            onHeroIntroComplete();
+        });
+    } catch (error) {
+        console.error("Failed to load common UI or initialize its scripts:", error);
+        hideLoaderOnError();
+        enableScrollInteraction(); 
+    }
+});
+
+window.addEventListener('load', () => {
+  if (typeof ScrollTrigger !== 'undefined') {
+    ScrollTrigger.refresh(true);
+  }
+});

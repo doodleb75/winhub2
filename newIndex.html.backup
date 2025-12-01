@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WINHUB - Final Masterpiece</title>
+    <style>
+      @font-face {
+        font-family: "TWKLausanne";
+        src: url("assets/fonts/TWKLausanne-200.DUfGGNya.woff2") format("woff2");
+        font-weight: 200;
+        font-display: swap;
+      }
+
+      @import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@100;300;400;600;700&family=Noto+Sans+KR:wght@100;300;400;500;700&display=swap");
+
+      :root {
+        --primary-color: #00ffff;
+        --text-main: #ffffff;
+        --text-sub: #cccccc;
+        --line-color: rgba(255, 255, 255, 0.15);
+        --input-bg: rgba(255, 255, 255, 0.05);
+      }
+
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #000;
+        font-family: "TWKLausanne", "Noto Sans KR", sans-serif;
+        color: var(--text-main);
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+
+      /* Canvas Layering - Separate Backgrounds */
+      /* Three.js 배경 (Nebula + Globe) */
+      #canvas-container {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+        pointer-events: none;
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 360ms ease, visibility 360ms linear;
+      }
+
+      #canvas-container canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+        pointer-events: none;
+        display: block;
+      }
+
+      /* Aurora 배경 (독립적 렌더링) */
+      #aurora {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 0;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 360ms ease, visibility 360ms linear;
+        pointer-events: none;
+      }
+
+      /* Aurora 활성 상태 */
+      #aurora.active {
+        z-index: 1;
+      }
+
+      /* Three.js 비활성 상태 */
+      #canvas-container.inactive {
+        z-index: 0;
+      }
+
+      /* --- Navigation --- */
+      nav {
+        position: fixed;
+        top: 0;
+        width: 100%;
+        padding: 30px 50px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        z-index: 100;
+        box-sizing: border-box;
+        mix-blend-mode: difference;
+      }
+
+      .logo {
+        font-family: "Montserrat", sans-serif;
+        font-weight: 700;
+        font-size: 1.5rem;
+        letter-spacing: 0.1em;
+        color: #fff;
+      }
+
+      .nav-links span {
+        margin-left: 40px;
+        font-size: 0.9rem;
+        font-weight: 300;
+        cursor: pointer;
+        opacity: 0.8;
+        transition: opacity 0.3s;
+      }
+      .nav-links span:hover {
+        opacity: 1;
+        color: var(--primary-color);
+      }
+
+      /* --- Sections --- */
+      .section {
+        min-height: 100vh;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        position: relative;
+        z-index: 10;
+        padding: 0 10vw;
+        box-sizing: border-box;
+        pointer-events: none;
+      }
+
+      .content-wrapper {
+        pointer-events: auto;
+        max-width: 1200px;
+        width: 100%;
+        margin: 0 auto;
+      }
+
+      h1,
+      h2,
+      h3,
+      h4,
+      p,
+      span {
+        text-shadow: none !important;
+      }
+
+      h2 {
+        font-family: "Montserrat", sans-serif;
+        font-size: 0.9rem;
+        color: var(--primary-color);
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+        margin-bottom: 20px;
+        font-weight: 600;
+      }
+
+      h3 {
+        font-size: 3.5rem;
+        font-weight: 300;
+        line-height: 1.2;
+        margin-bottom: 40px;
+        word-break: keep-all;
+        color: #fff;
+      }
+
+      p {
+        font-size: 1.1rem;
+        font-weight: 300;
+        color: var(--text-sub);
+        line-height: 1.7;
+        max-width: 600px;
+        word-break: keep-all;
+      }
+
+      /* --- Section 1: Hero --- */
+      #sec1 {
+        align-items: flex-start;
+        text-align: left;
+      }
+
+      .hero-title {
+        font-family: "Montserrat", sans-serif;
+        font-size: 7vw;
+        font-weight: 100;
+        line-height: 0.95;
+        letter-spacing: -0.04em;
+        color: #fff;
+        margin-bottom: 30px;
+        position: relative;
+      }
+
+      .hero-title strong {
+        font-weight: 700;
+        color: #fff;
+      }
+
+      .hero-char {
+        display: inline-block;
+        position: relative;
+        opacity: 0;
+      }
+
+      .hero-char.active {
+        opacity: 1;
+      }
+
+      .hero-strong {
+        font-weight: 700;
+        color: #fff;
+      }
+
+      .scroll-hint {
+        position: absolute;
+        bottom: 50px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 0.8rem;
+        opacity: 0;
+        letter-spacing: 0.2em;
+        color: var(--primary-color);
+        animation: bounce 2s infinite;
+      }
+
+      @keyframes bounce {
+        0%,
+        20%,
+        50%,
+        80%,
+        100% {
+          transform: translateX(-50%) translateY(0);
+        }
+        40% {
+          transform: translateX(-50%) translateY(-10px);
+        }
+        60% {
+          transform: translateX(-50%) translateY(-5px);
+        }
+      }
+
+      /* --- Section 2: Advantage --- */
+      #sec2 {
+        align-items: flex-end;
+      }
+      #sec2 .content-wrapper {
+        margin-right: 0;
+        margin-left: auto;
+        width: 55%;
+      }
+
+      #sec2 .feature-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 40px;
+        margin-top: 40px;
+        border-top: 1px solid var(--line-color);
+        padding-top: 40px;
+      }
+
+      .feature-item {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+
+      .feature-item h4 {
+        font-size: 1.4rem;
+        font-weight: 500;
+        margin-bottom: 15px;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+
+      .feature-icon {
+        width: 50px;
+        height: 50px;
+        stroke: var(--primary-color);
+        stroke-width: 1.5;
+        fill: none;
+        flex-shrink: 0;
+        overflow: visible;
+        filter: drop-shadow(0 0 8px rgba(0, 255, 255, 0.3));
+      }
+
+      /* Animations */
+      .anim-tech .pulse-circle {
+        transform-origin: center;
+        animation: pulseRing 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        opacity: 0;
+      }
+      .anim-tech .path-flow {
+        stroke-dasharray: 10;
+        stroke-dashoffset: 20;
+        animation: flowLine 1s linear infinite;
+      }
+      .anim-strat .block {
+        transition: transform 0.5s;
+        fill: rgba(0, 255, 255, 0.1);
+      }
+      .anim-strat .block-move {
+        animation: slideBlock 3s cubic-bezier(0.68, -0.55, 0.27, 1.55) infinite;
+      }
+      .anim-exec .circle {
+        stroke-dasharray: 100;
+        stroke-dashoffset: 100;
+        animation: drawCircle 2s ease-out infinite;
+      }
+      .anim-exec .check {
+        stroke-dasharray: 30;
+        stroke-dashoffset: 30;
+        animation: drawCheck 2s ease-out infinite;
+        stroke-width: 2;
+      }
+
+      @keyframes flowLine {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes pulseRing {
+        0% {
+          transform: scale(0.8);
+          opacity: 0.8;
+        }
+        100% {
+          transform: scale(1.5);
+          opacity: 0;
+        }
+      }
+      @keyframes slideBlock {
+        0%,
+        100% {
+          transform: translate(0, 0);
+        }
+        50% {
+          transform: translate(5px, 5px);
+        }
+      }
+      @keyframes drawCircle {
+        0% {
+          stroke-dashoffset: 100;
+        }
+        50%,
+        100% {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes drawCheck {
+        0%,
+        40% {
+          stroke-dashoffset: 30;
+        }
+        80%,
+        100% {
+          stroke-dashoffset: 0;
+        }
+      }
+
+      /* --- Section 3: Works --- */
+      #sec3 {
+        justify-content: flex-start;
+        padding-top: 150px;
+      }
+
+      .works-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin-bottom: 60px;
+        border-bottom: 1px solid var(--line-color);
+        padding-bottom: 30px;
+      }
+
+      .works-list {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .work-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 35px 0;
+        border-bottom: 1px solid var(--line-color);
+        transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        cursor: pointer;
+        opacity: 0; /* Start hidden for animation */
+        transform: translateY(20px);
+      }
+
+      .work-item:hover {
+        padding-left: 40px;
+        background: linear-gradient(90deg, rgba(0, 255, 255, 0.1), transparent);
+        border-bottom: 1px solid var(--primary-color);
+      }
+
+      .work-title {
+        font-size: 1.8rem;
+        font-weight: 400;
+        color: #fff;
+      }
+
+      .work-cat {
+        font-family: "Montserrat", sans-serif;
+        font-size: 0.9rem;
+        color: var(--primary-color);
+        letter-spacing: 0.1em;
+        font-weight: 600;
+      }
+
+      /* --- Section 4: Partner --- */
+      #sec4 {
+        align-items: center;
+        text-align: center;
+        justify-content: center;
+      }
+
+      .partner-box {
+        border: 1px solid var(--line-color);
+        padding: 80px 100px;
+        background: rgba(0, 10, 20, 0.7);
+        backdrop-filter: blur(20px);
+        border-radius: 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        opacity: 0;
+        transform: scale(0.95);
+        max-width: 800px;
+      }
+
+      /* Inquiry Form */
+      .inquiry-form {
+        width: 100%;
+        margin-top: 50px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        text-align: left;
+      }
+      .form-row {
+        display: flex;
+        gap: 20px;
+      }
+      .form-group {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+      }
+      .form-group label {
+        font-size: 0.85rem;
+        color: var(--text-sub);
+        margin-bottom: 8px;
+        font-weight: 500;
+      }
+      .form-input,
+      .form-textarea {
+        width: 100%;
+        padding: 16px;
+        background: var(--input-bg);
+        border: 1px solid var(--line-color);
+        border-radius: 10px;
+        color: white;
+        font-family: "Noto Sans KR", sans-serif;
+        font-size: 1rem;
+        box-sizing: border-box;
+        transition: all 0.3s;
+      }
+      .form-textarea {
+        resize: vertical;
+        min-height: 120px;
+      }
+      .form-input:focus,
+      .form-textarea:focus {
+        outline: none;
+        border-color: var(--primary-color);
+        background: rgba(255, 255, 255, 0.1);
+        box-shadow: 0 0 15px rgba(0, 255, 255, 0.1);
+      }
+
+      .cta-btn {
+        margin-top: 40px;
+        padding: 20px 0;
+        border: none;
+        background: linear-gradient(90deg, #0088ff, #00ffff);
+        color: #000;
+        font-family: "Montserrat", sans-serif;
+        font-weight: 700;
+        font-size: 1.1rem;
+        cursor: pointer;
+        transition: all 0.3s;
+        letter-spacing: 0.05em;
+        width: 100%;
+        border-radius: 10px;
+      }
+      .cta-btn:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 10px 30px rgba(0, 255, 255, 0.3);
+        filter: brightness(1.1);
+      }
+
+      /* Toggle Button */
+      #toggle-bg-btn {
+        position: fixed;
+        top: 100px;
+        right: 50px;
+        z-index: 200;
+        padding: 10px 25px;
+        background: rgba(0, 0, 0, 0.5);
+        border: 1px solid var(--primary-color);
+        color: var(--primary-color);
+        cursor: pointer;
+        border-radius: 30px;
+        font-family: "Montserrat", sans-serif;
+        font-size: 0.8rem;
+        transition: all 0.3s;
+        backdrop-filter: blur(5px);
+      }
+      #toggle-bg-btn:hover {
+        background: var(--primary-color);
+        color: black;
+      }
+
+      #loading {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        color: var(--primary-color);
+        font-family: "Montserrat", sans-serif;
+        z-index: 200;
+        letter-spacing: 0.2em;
+        transition: opacity 0.5s;
+        font-size: 1.5rem;
+      }
+
+      /* Jack Indicators */
+      .jack-indicator {
+        position: absolute;
+        left: 10vw;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 60px;
+        height: 60px;
+        border: 1px solid var(--primary-color);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        box-shadow: 0 0 20px rgba(0, 255, 255, 0.2);
+        background: rgba(0, 0, 0, 0.2);
+        backdrop-filter: blur(5px);
+      }
+      .jack-indicator::after {
+        content: "";
+        width: 10px;
+        height: 10px;
+        background: var(--primary-color);
+        border-radius: 50%;
+        box-shadow: 0 0 15px var(--primary-color);
+      }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.4/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.4/ScrollTrigger.min.js"></script>
+    <script
+      async
+      src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"
+    ></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="loading">INITIALIZING SYSTEM...</div>
+    <nav>
+      <div class="logo">WINHUB</div>
+      <div class="nav-links">
+        <span>ADVANTAGE</span>
+        <span>WORKS</span>
+        <span>CONTACT</span>
+      </div>
+    </nav>
+
+    <!-- Toggle Button -->
+    <button id="toggle-bg-btn">Switch Background: Aurora</button>
+
+    <!-- Background Layer 1: Three.js (Globe + Nebula Shader) -->
+    <div id="canvas-container"></div>
+
+    <!-- Background Layer 2: Aurora (WebGL Shader) -->
+    <canvas id="aurora"></canvas>
+    <!-- Aurora Shaders (Enhanced Curtain Effect) -->
+    <script id="Vertexshader" type="x-shader/x-vertex">
+      attribute vec2 a_position;
+      void main() { gl_Position = vec4(a_position, 0.0, 1.0); }
+    </script>
+    <script id="fragShader" type="x-shader/x-fragment">
+      #ifdef GL_ES
+      precision mediump float;
+      #endif
+
+      uniform float u_time;
+      uniform vec2 u_pointer_position;
+
+      // Fast Noise
+      vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+      float snoise(vec2 v) {
+          const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+          vec2 i  = floor(v + dot(v, C.yy) ); vec2 x0 = v - i + dot(i, C.xx);
+          vec2 i1; i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+          vec4 x12 = x0.xyxy + C.xxzz; x12.xy -= i1;
+          i = mod289(i);
+          vec3 p = permute( permute( i.y + vec3(0.0, i1.y, 1.0 )) + i.x + vec3(0.0, i1.x, 1.0 ));
+          vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
+          m = m*m ; m = m*m ;
+          vec3 x = 2.0 * fract(p * C.www) - 1.0; vec3 h = abs(x) - 0.5; vec3 ox = floor(x + 0.5); vec3 a0 = x - ox;
+          m *= 1.79284291400159 - 0.85373472095314 * ( a0*a0 + h*h );
+          vec3 g; g.x  = a0.x  * x0.x  + h.x  * x0.y; g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+          return 130.0 * dot(m, g);
+      }
+
+      void main() {
+          vec2 st = gl_FragCoord.xy / vec2(1000.0, 1000.0);
+          float t = u_time * 0.0003;
+
+          // Vertical Curtain effect using stretched noise
+          vec2 p = st;
+          p.y *= 0.2; // Stretch Y to make vertical bands
+
+          float n1 = snoise(p * 3.0 + vec2(0.0, t));
+          float n2 = snoise(p * 6.0 - vec2(t * 0.5, 0.0));
+
+          // Wavy movement
+          float wave = sin(st.x * 5.0 + t * 2.0) * 0.1;
+
+          float intensity = smoothstep(0.1, 0.7, n1 + n2 * 0.5 + wave);
+
+          // Colors: Green/Teal Aurora
+          vec3 colDeep = vec3(0.0, 0.05, 0.1);
+          vec3 colAurora = vec3(0.0, 0.8, 0.5);
+          vec3 colTop = vec3(0.4, 0.0, 0.6); // Purple top
+
+          vec3 color = mix(colDeep, colAurora, intensity * st.y);
+          color = mix(color, colTop, intensity * n2 * st.y);
+
+          gl_FragColor = vec4(color, 1.0);
+      }
+    </script>
+
+    <!-- Section 1: Hero -->
+    <section class="section" id="sec1" data-section="0">
+      <div class="content-wrapper">
+        <h1 class="hero-title" id="hero-title">
+          <span class="hero-line">
+            <span class="hero-char">C</span><span class="hero-char">O</span
+            ><span class="hero-char">N</span><span class="hero-char">N</span
+            ><span class="hero-char">E</span><span class="hero-char">C</span
+            ><span class="hero-char">T</span
+            ><span class="hero-char">S</span> </span
+          ><br />
+          <span class="hero-line">
+            <span class="hero-char">T</span
+            ><span class="hero-char">O</span>&nbsp;<span class="hero-char"
+              >E</span
+            ><span class="hero-char">M</span><span class="hero-char">P</span
+            ><span class="hero-char">O</span><span class="hero-char">W</span
+            ><span class="hero-char">E</span
+            ><span class="hero-char">R</span> </span
+          ><br />
+          <span class="hero-line">
+            <span class="hero-char">Y</span><span class="hero-char">O</span
+            ><span class="hero-char">U</span
+            ><span class="hero-char">R</span>&nbsp;<strong class="hero-strong"
+              ><span class="hero-char">S</span><span class="hero-char">U</span
+              ><span class="hero-char">C</span><span class="hero-char">C</span
+              ><span class="hero-char">E</span><span class="hero-char">S</span
+              ><span class="hero-char">S</span></strong
+            >
+          </span>
+        </h1>
+        <p>
+          고객의 비즈니스를 성공으로 이끄는<br />가장 강력한 디지털 파트너십
+        </p>
+        <div class="scroll-hint">SCROLL DOWN</div>
+      </div>
+    </section>
+
+    <!-- Section 2: Advantage -->
+    <section class="section" id="sec2" data-section="1">
+      <div class="content-wrapper">
+        <h2>WINHUB ADVANTAGE</h2>
+        <h3>혁신을 선도하는 기술력과<br />맞춤형 전략의 조화</h3>
+
+        <div class="feature-grid">
+          <div class="feature-item">
+            <h4>
+              <svg class="feature-icon anim-tech" viewBox="0 0 48 48">
+                <circle cx="24" cy="24" r="3" fill="white" />
+                <circle
+                  cx="24"
+                  cy="24"
+                  r="12"
+                  class="pulse-circle"
+                  stroke="var(--primary-color)"
+                  stroke-width="1"
+                  fill="none"
+                />
+                <path
+                  class="path-flow"
+                  d="M24 14 V4 M24 34 V44 M14 24 H4 M34 24 H44 M17 17 L10 10 M31 17 L38 10 M17 31 L10 38 M31 31 L38 38"
+                  stroke="white"
+                  stroke-width="1.5"
+                />
+                <circle class="node" cx="10" cy="10" r="2" />
+                <circle class="node" cx="38" cy="10" r="2" />
+                <circle class="node" cx="10" cy="38" r="2" />
+                <circle class="node" cx="38" cy="38" r="2" />
+              </svg>
+              Technological Innovation
+            </h4>
+            <p>
+              AI, Cloud, Big Data 등 최신 기술 트렌드를 깊이 있게 이해하고
+              비즈니스에 적용하여 복잡한 과제를 해결합니다.
+            </p>
+          </div>
+          <div class="feature-item">
+            <h4>
+              <svg class="feature-icon anim-strat" viewBox="0 0 48 48">
+                <rect
+                  class="block"
+                  x="10"
+                  y="10"
+                  width="12"
+                  height="12"
+                  stroke="white"
+                  stroke-width="1.5"
+                />
+                <rect
+                  class="block"
+                  x="26"
+                  y="10"
+                  width="12"
+                  height="12"
+                  stroke="white"
+                  stroke-width="1.5"
+                />
+                <rect
+                  class="block block-move"
+                  x="10"
+                  y="26"
+                  width="12"
+                  height="12"
+                  stroke="var(--primary-color)"
+                  stroke-width="1.5"
+                />
+                <rect
+                  class="block"
+                  x="26"
+                  y="26"
+                  width="12"
+                  height="12"
+                  stroke="white"
+                  stroke-width="1.5"
+                />
+              </svg>
+              Customized Strategy
+            </h4>
+            <p>
+              단순 솔루션 공급을 넘어, 고객의 비즈니스 환경을 분석하여 최적의
+              전략을 제시하고 실행합니다.
+            </p>
+          </div>
+          <div class="feature-item">
+            <h4>
+              <svg class="feature-icon anim-exec" viewBox="0 0 48 48">
+                <path
+                  class="shield"
+                  d="M24 4 C36 4 44 14 44 24 C44 36 36 44 24 44 C12 44 4 36 4 24 C4 14 12 4 24 4 Z"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="1.5"
+                />
+                <path
+                  class="check"
+                  d="M14 24 L22 32 L34 16"
+                  fill="none"
+                  stroke="var(--primary-color)"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              Reliable Execution
+            </h4>
+            <p>
+              다양한 산업 분야에서 축적한 풍부한 SI 프로젝트 경험을 바탕으로
+              약속된 기간 내 최고 품질을 보장합니다.
+            </p>
+          </div>
+        </div>
+        <div class="jack-indicator" id="jack-target-2"></div>
+      </div>
+    </section>
+
+    <!-- Section 3: Works -->
+    <section class="section" id="sec3" data-section="2">
+      <div class="content-wrapper">
+        <div class="works-header">
+          <h2>SELECTED WORKS</h2>
+          <p style="margin: 0">우리가 만들어온 혁신의 기록들</p>
+        </div>
+        <div class="works-list">
+          <div class="work-item">
+            <span class="work-title">금융 차세대 시스템 구축</span>
+            <span class="work-cat">FINANCE / SI</span>
+          </div>
+          <div class="work-item">
+            <span class="work-title">공공기관 클라우드 전환</span>
+            <span class="work-cat">PUBLIC / CLOUD</span>
+          </div>
+          <div class="work-item">
+            <span class="work-title">스마트 팩토리 데이터 플랫폼</span>
+            <span class="work-cat">MANUFACTURING / DATA</span>
+          </div>
+          <div class="work-item">
+            <span class="work-title">글로벌 이커머스 고도화</span>
+            <span class="work-cat">COMMERCE / PLATFORM</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Partner & Inquiry -->
+    <section class="section" id="sec4" data-section="3">
+      <div class="container partner-box content-wrapper">
+        <h2>YOUR SUCCESS PARTNER</h2>
+        <h3>함께 만들어갈 디지털 혁신,<br />지금 시작하세요.</h3>
+        <p>귀사의 성공적인 미래 설계를 위한 최적의 로드맵을 제시해 드립니다.</p>
+
+        <!-- Inquiry Form -->
+        <div class="inquiry-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Name</label
+              ><input type="text" class="form-input" placeholder="Your Name" />
+            </div>
+            <div class="form-group">
+              <label>Company</label
+              ><input
+                type="text"
+                class="form-input"
+                placeholder="Company Name"
+              />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Email</label
+            ><input
+              type="email"
+              class="form-input"
+              placeholder="email@address.com"
+            />
+          </div>
+          <div class="form-group">
+            <label>Message</label
+            ><textarea
+              class="form-textarea"
+              placeholder="Tell us about your project..."
+            ></textarea>
+          </div>
+          <button class="cta-btn">SEND INQUIRY</button>
+        </div>
+
+        <div
+          class="jack-indicator"
+          id="jack-target-4"
+          style="left: 50%; top: 40%"
+        ></div>
+      </div>
+    </section>
+
+    <script type="module">
+      import * as THREE from "three";
+      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+      import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+      import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+      import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+      import { FilmPass } from "three/addons/postprocessing/FilmPass.js";
+      import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      // --- State Management for Background Toggle ---
+      let isAuroraMode = false;
+      let auroraRequestID;
+
+      // --- Aurora WebGL Context ---
+      const auroraCanvas = document.getElementById("aurora");
+      const gl =
+        auroraCanvas.getContext("webgl") ||
+        auroraCanvas.getContext("experimental-webgl");
+      let auroraUniforms, auroraProgram;
+      const pointer = { x: 0, y: 0, targetX: 0, targetY: 0 };
+
+      // Initialize Aurora
+      if (gl) {
+        initAuroraGL();
+        window.addEventListener("resize", resizeAuroraCanvas);
+        resizeAuroraCanvas();
+      }
+
+      function initAuroraGL() {
+        const vsSource = document.getElementById("Vertexshader").textContent;
+        const fsSource = document.getElementById("fragShader").textContent;
+
+        const compileShader = (type, source) => {
+          const shader = gl.createShader(type);
+          gl.shaderSource(shader, source);
+          gl.compileShader(shader);
+          if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+            console.error(gl.getShaderInfoLog(shader));
+            return null;
+          }
+          return shader;
+        };
+
+        auroraProgram = gl.createProgram();
+        gl.attachShader(
+          auroraProgram,
+          compileShader(gl.VERTEX_SHADER, vsSource)
+        );
+        gl.attachShader(
+          auroraProgram,
+          compileShader(gl.FRAGMENT_SHADER, fsSource)
+        );
+        gl.linkProgram(auroraProgram);
+        gl.useProgram(auroraProgram);
+
+        auroraUniforms = {
+          time: gl.getUniformLocation(auroraProgram, "u_time"),
+          pointer: gl.getUniformLocation(auroraProgram, "u_pointer_position"),
+          scroll: gl.getUniformLocation(auroraProgram, "u_scroll_progress"),
+        };
+
+        const buffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(
+          gl.ARRAY_BUFFER,
+          new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+          gl.STATIC_DRAW
+        );
+
+        const posAttrib = gl.getAttribLocation(auroraProgram, "a_position");
+        gl.enableVertexAttribArray(posAttrib);
+        gl.vertexAttribPointer(posAttrib, 2, gl.FLOAT, false, 0, 0);
+      }
+
+      function renderAurora() {
+        if (!isAuroraMode) return;
+        pointer.x += (pointer.targetX - pointer.x) * 0.1;
+        pointer.y += (pointer.targetY - pointer.y) * 0.1;
+
+        gl.uniform1f(auroraUniforms.time, performance.now());
+        gl.uniform2f(
+          auroraUniforms.pointer,
+          pointer.x / window.innerWidth,
+          1 - pointer.y / window.innerHeight
+        );
+        gl.uniform1f(
+          auroraUniforms.scroll,
+          window.scrollY / (2 * window.innerHeight)
+        );
+
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        auroraRequestID = requestAnimationFrame(renderAurora);
+      }
+
+      function resizeAuroraCanvas() {
+        const dpr = Math.min(window.devicePixelRatio, 2);
+        auroraCanvas.width = window.innerWidth * dpr;
+        auroraCanvas.height = window.innerHeight * dpr;
+        gl.viewport(0, 0, auroraCanvas.width, auroraCanvas.height);
+      }
+
+      // --- Three.js Scene Setup ---
+      const scene = new THREE.Scene();
+      scene.fog = null;
+
+      const camera = new THREE.PerspectiveCamera(
+        45,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        1000
+      );
+      camera.position.set(0, 0, 15);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: "high-performance",
+        alpha: true,
+      });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.0;
+      renderer.setClearColor(0x000000, 0); // Completely transparent clear color
+      document
+        .getElementById("canvas-container")
+        .appendChild(renderer.domElement);
+
+      // Aurora 모드용 Three.js 렌더러 (Aurora 캔버스 사용)
+      let auroraThreeRenderer;
+      let auroraBackgroundScene;
+      let auroraBackgroundMesh;
+
+      // --- 1. Background: Tri-Color Swirling Pattern ---
+      const bgGeo = new THREE.SphereGeometry(200, 64, 64);
+      const bgMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        transparent: true,
+        uniforms: {
+          time: { value: 0 },
+          mouse: { value: new THREE.Vector2(0, 0) },
+          resolution: {
+            value: new THREE.Vector2(window.innerWidth, window.innerHeight),
+          },
+          uSection: { value: 0.0 },
+          col1: { value: new THREE.Color(0x00081a) },
+          col2: { value: new THREE.Color(0x1e0d40) },
+          col3: { value: new THREE.Color(0x003340) },
+        },
+        vertexShader: `
+                varying vec3 vPosition;
+                varying vec2 vUv;
+                void main() {
+                    vUv = uv;
+                    vPosition = position;
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                }
+            `,
+        fragmentShader: `
+                uniform float time;
+                uniform vec2 mouse;
+                uniform float uSection;
+                uniform vec3 col1;
+                uniform vec3 col2;
+                uniform vec3 col3;
+                varying vec3 vPosition;
+                varying vec2 vUv;
+
+                float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+                float noise(vec2 p) {
+                    vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
+                    return mix(mix(hash(i + vec2(0.0,0.0)), hash(i + vec2(1.0,0.0)), f.x),
+                               mix(hash(i + vec2(0.0,1.0)), hash(i + vec2(1.0,1.0)), f.x), f.y);
+                }
+
+                float fbm(vec2 st) {
+                    float v = 0.0;
+                    float a = 0.5;
+                    for (int i = 0; i < 4; i++) {
+                        v += a * noise(st);
+                        st *= 2.0;
+                        a *= 0.5;
+                    }
+                    return v;
+                }
+
+                void main() {
+                    vec2 uv = vUv - 0.5;
+                    float dist = length(uv);
+                    
+                    float angle = atan(uv.y, uv.x);
+                    float swirl = sin(angle * 3.0 + time * 0.1 - dist * 4.0);
+
+                    vec3 c1 = col1;
+                    vec3 c2 = col2;
+                    vec3 c3 = col3;
+
+                    float n = fbm(uv * 3.0 + vec2(swirl, time*0.05));
+                    float pattern = smoothstep(-0.2, 0.8, n + swirl * 0.5);
+                    
+                    vec3 bg = mix(c1, c2, pattern);
+                    bg = mix(bg, c3, smoothstep(0.4, 0.9, pattern) * (1.0 - smoothstep(0.0, 1.5, dist)));
+                    
+                    bg *= (1.0 - smoothstep(0.2, 1.5, dist));
+
+                    if(uSection < 0.5) bg += vec3(0.0, 0.02, 0.05);
+                    else if(uSection < 1.5) bg += vec3(0.02, 0.0, 0.05);
+
+                    gl_FragColor = vec4(bg, 1.0);
+                }
+            `,
+      });
+      const backgroundMesh = new THREE.Mesh(bgGeo, bgMat);
+      scene.add(backgroundMesh);
+
+      // --- 2. Earth Group (Ultra Clear Wireframe) ---
+      const earthGroup = new THREE.Group();
+      scene.add(earthGroup);
+      earthGroup.position.set(8, 5, 5);
+      earthGroup.rotation.set(0.5, 0.5, 0);
+      earthGroup.scale.set(1.5, 1.5, 1.5);
+
+      // 2.1 Wireframe Sphere
+      const sphereGeo = new THREE.SphereGeometry(5.5, 32, 32);
+      const wireframeGeo = new THREE.WireframeGeometry(sphereGeo);
+      const earthLines = new THREE.LineSegments(wireframeGeo);
+      earthLines.material = new THREE.LineBasicMaterial({
+        color: 0xffffff,
+        opacity: 0.03,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      earthGroup.add(earthLines);
+
+      // 2.2 Continent Points (Dots)
+      const textureLoader = new THREE.TextureLoader();
+      const earthMap = textureLoader.load(
+        "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/planets/earth_atmos_2048.jpg"
+      );
+
+      const dotGeo = new THREE.SphereGeometry(5.5, 128, 128);
+      const dotMat = new THREE.PointsMaterial({
+        size: 0.04,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+
+      dotMat.onBeforeCompile = (shader) => {
+        shader.uniforms.earthMap = { value: earthMap };
+        shader.vertexShader = `
+                uniform sampler2D earthMap;
+                varying float vVisible;
+                ${shader.vertexShader}
+            `.replace(
+          "#include <begin_vertex>",
+          `
+                #include <begin_vertex>
+                vec3 n = normalize(position);
+                float u = atan(n.x, n.z) / (2.0 * 3.14159265359) + 0.5;
+                float v = n.y * 0.5 + 0.5;
+                vec4 mapColor = texture2D(earthMap, vec2(u, v));
+                vVisible = step(0.3, mapColor.r);
+                if (vVisible < 0.5) gl_PointSize = 0.0;
+                `
+        );
+        shader.fragmentShader = `
+                varying float vVisible;
+                ${shader.fragmentShader}
+            `.replace(
+          "#include <color_fragment>",
+          `
+                #include <color_fragment>
+                if (vVisible < 0.5) discard;
+                `
+        );
+      };
+      const earthDots = new THREE.Points(dotGeo, dotMat);
+      earthGroup.add(earthDots);
+
+      // 2.3 Standard Mesh for Continents (No Emissive)
+      const continentGeo = new THREE.IcosahedronGeometry(5.5, 2);
+      const continentMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.08,
+        wireframe: false,
+        side: THREE.DoubleSide,
+        roughness: 0.5,
+        metalness: 0.1,
+        emissive: 0x000000,
+        emissiveIntensity: 0.0,
+      });
+
+      continentMat.onBeforeCompile = (shader) => {
+        shader.uniforms.earthMap = { value: earthMap };
+        shader.uniforms.time = { value: 0 };
+
+        shader.vertexShader = `
+                varying vec2 vUv;
+                varying vec3 vPos;
+                ${shader.vertexShader}
+            `.replace(
+          "#include <begin_vertex>",
+          `
+                #include <begin_vertex>
+                vUv = uv;
+                vPos = position;
+                `
+        );
+
+        shader.fragmentShader = `
+                uniform sampler2D earthMap;
+                uniform float time;
+                varying vec2 vUv;
+                varying vec3 vPos;
+                
+                float rand(vec3 co){ return fract(sin(dot(co.xyz ,vec3(12.9898,78.233, 45.5432))) * 43758.5453); }
+
+                ${shader.fragmentShader}
+            `.replace(
+          "#include <color_fragment>",
+          `
+                #include <color_fragment>
+                
+                vec3 n = normalize(vPos);
+                float u = atan(n.x, n.z) / (2.0 * 3.14159265359) + 0.5;
+                float v = n.y * 0.5 + 0.5;
+                
+                vec4 mapColor = texture2D(earthMap, vec2(u, v));
+                float isLand = step(0.3, mapColor.r);
+                
+                if (isLand < 0.5) discard;
+
+                vec3 qPos = floor(vPos * 2.0) / 2.0; 
+                float randomVal = rand(qPos);
+                float pulse = 0.8 + 0.2 * sin(time * 0.5 + randomVal * 3.0);
+                float alpha = (0.1 + randomVal * 0.1) * pulse; 
+
+                diffuseColor.a = alpha;
+
+                // Micro Rim Only
+                vec3 viewDir = normalize(-vPos); 
+                float fresnel = pow(1.0 - abs(dot(vNormal, viewDir)), 4.0); 
+                vec3 rimColor = vec3(0.0, 0.5, 1.0); 
+                diffuseColor.rgb += rimColor * fresnel * 0.01; 
+                `
+        );
+        continentMat.userData.shader = shader;
+      };
+
+      const continents = new THREE.Mesh(continentGeo, continentMat);
+      earthGroup.add(continents);
+
+      // --- Network Lines ---
+      function getPointOnSphere(radius) {
+        const phi = Math.random() * Math.PI;
+        const theta = Math.random() * 2 * Math.PI;
+        return new THREE.Vector3().setFromSphericalCoords(radius, phi, theta);
+      }
+
+      const networkLinesMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthTest: false,
+        uniforms: {
+          time: { value: 0 },
+          color: { value: new THREE.Color(0x00ffff) },
+        },
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float time; uniform vec3 color; varying vec2 vUv; void main() { 
+                float progress = time; 
+                float len = 0.5; 
+                float pulse = smoothstep(progress - len, progress, vUv.x) - smoothstep(progress, progress + 0.01, vUv.x); 
+                pulse = max(0.0, pulse); 
+                gl_FragColor = vec4(color * 3.0, pulse); 
+            }`,
+      });
+
+      const activeLines = [];
+      const ripples = [];
+      let lastLineCreationTime = 0;
+
+      // --- Ripple Effect Class ---
+      class RippleEffect {
+        constructor(position, color) {
+          this.position = position;
+          this.color = new THREE.Color(color);
+          this.time = 0;
+          this.duration = 1.5;
+
+          const geometry = new THREE.RingGeometry(0.05, 0.1, 32);
+          this.material = new THREE.MeshBasicMaterial({
+            color: this.color,
+            transparent: true,
+            opacity: 0.8,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          });
+
+          this.mesh1 = new THREE.Mesh(geometry, this.material.clone());
+          this.mesh1.position.copy(position);
+          this.mesh1.lookAt(scene.position);
+
+          this.mesh2 = new THREE.Mesh(geometry, this.material.clone());
+          this.mesh2.position.copy(position);
+          this.mesh2.lookAt(scene.position);
+
+          earthGroup.add(this.mesh1);
+          earthGroup.add(this.mesh2);
+        }
+
+        update(dt) {
+          this.time += dt;
+          const progress1 = Math.min(this.time / this.duration, 1.0);
+          const progress2 = Math.min(
+            Math.max(this.time - 0.3, 0) / this.duration,
+            1.0
+          );
+
+          const scale1 = 1.0 + progress1 * 4.0;
+          this.mesh1.scale.set(scale1, scale1, 1.0);
+          this.mesh1.material.opacity = 0.8 * (1.0 - progress1);
+
+          if (this.time > 0.3) {
+            const scale2 = 1.0 + progress2 * 4.0;
+            this.mesh2.scale.set(scale2, scale2, 1.0);
+            this.mesh2.material.opacity = 0.6 * (1.0 - progress2);
+          } else {
+            this.mesh2.material.opacity = 0;
+          }
+        }
+
+        isFinished() {
+          return this.time >= this.duration;
+        }
+
+        dispose() {
+          earthGroup.remove(this.mesh1);
+          earthGroup.remove(this.mesh2);
+          this.mesh1.geometry.dispose();
+          this.mesh1.material.dispose();
+          this.mesh2.geometry.dispose();
+          this.mesh2.material.dispose();
+        }
+      }
+
+      function createRipple(position) {
+        const ripple = new RippleEffect(position, 0x00ffff);
+        ripples.push(ripple);
+      }
+
+      function createNetworkLine() {
+        const radius = 5.55;
+        let startPoint = getPointOnSphere(radius);
+        let endPoint = getPointOnSphere(radius);
+        while (startPoint.distanceTo(endPoint) < 2.0)
+          endPoint = getPointOnSphere(radius);
+
+        const midPoint = startPoint
+          .clone()
+          .add(endPoint)
+          .multiplyScalar(0.5)
+          .normalize()
+          .multiplyScalar(radius + 2.0);
+        const curve = new THREE.QuadraticBezierCurve3(
+          startPoint,
+          midPoint,
+          endPoint
+        );
+        const tubeGeo = new THREE.TubeGeometry(curve, 32, 0.03, 8, false);
+        const lineMesh = new THREE.Mesh(tubeGeo, networkLinesMaterial.clone());
+
+        lineMesh.userData = {
+          startTime: Date.now(),
+          duration: 2000,
+          endPoint: endPoint,
+        };
+
+        earthGroup.add(lineMesh);
+        activeLines.push(lineMesh);
+      }
+
+      // --- Cable ---
+      class MorphingCable {
+        constructor(scene) {
+          this.scene = scene;
+          this.points = [
+            new THREE.Vector3(0, 0, -200),
+            new THREE.Vector3(-30, 20, -80),
+            new THREE.Vector3(25, -15, -40),
+            new THREE.Vector3(-10, 10, 0),
+            new THREE.Vector3(5, -5, 10),
+          ];
+          this.curve = new THREE.CatmullRomCurve3(this.points);
+          this.geometry = new THREE.TubeGeometry(
+            this.curve,
+            200,
+            0.15,
+            16,
+            false
+          );
+
+          this.material = new THREE.MeshStandardMaterial({
+            color: 0x333333,
+            roughness: 0.6,
+            metalness: 0.5,
+          });
+          this.mesh = new THREE.Mesh(this.geometry, this.material);
+          scene.add(this.mesh);
+
+          this.headGroup = new THREE.Group();
+          this.createJackModel();
+          scene.add(this.headGroup);
+        }
+
+        createJackModel() {
+          const boot = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.28, 0.22, 0.8, 16),
+            new THREE.MeshStandardMaterial({ color: 0x333333 })
+          );
+          boot.rotation.x = -Math.PI / 2;
+          boot.position.z = -0.4;
+          this.headGroup.add(boot);
+
+          const body = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.35, 0.7),
+            new THREE.MeshPhysicalMaterial({
+              color: 0xffffff,
+              transmission: 0.9,
+              thickness: 0.5,
+              roughness: 0.1,
+            })
+          );
+          body.position.z = 0.35;
+          this.headGroup.add(body);
+
+          const led = new THREE.PointLight(0x0088ff, 1, 2);
+          led.position.set(0, 0, 0.3);
+          this.headGroup.add(led);
+
+          const clip = new THREE.Mesh(
+            new THREE.BoxGeometry(0.15, 0.05, 0.5),
+            new THREE.MeshPhysicalMaterial({
+              color: 0xffffff,
+              transmission: 0.9,
+              roughness: 0.1,
+            })
+          );
+          clip.position.set(0, 0.2, 0.2);
+          clip.rotation.x = -0.2;
+          this.headGroup.add(clip);
+
+          const pinsMat = new THREE.MeshStandardMaterial({
+            color: 0xffd700,
+            metalness: 1.0,
+            roughness: 0.2,
+          });
+          const pinGeo = new THREE.BoxGeometry(0.04, 0.04, 0.4);
+          const pinsGroup = new THREE.Group();
+          for (let i = 0; i < 8; i++) {
+            const pin = new THREE.Mesh(pinGeo, pinsMat);
+            pin.position.set((i - 3.5) * 0.055, 0.0, 0.0);
+            pinsGroup.add(pin);
+          }
+          pinsGroup.position.set(0, 0.12, 0.4);
+          pinsGroup.rotation.x = -0.1;
+          this.headGroup.add(pinsGroup);
+        }
+
+        updateGeometry() {
+          this.curve.points = this.points;
+          this.geometry.dispose();
+          this.geometry = new THREE.TubeGeometry(
+            this.curve,
+            200,
+            0.15,
+            16,
+            false
+          );
+          this.mesh.geometry = this.geometry;
+
+          const t = 1.0;
+          const point = this.curve.getPointAt(t);
+          const tangent = this.curve.getTangentAt(t).normalize();
+          this.headGroup.position.copy(point);
+          this.headGroup.lookAt(point.clone().add(tangent));
+        }
+      }
+      const cable = new MorphingCable(scene);
+
+      // --- Lights ---
+      scene.add(new THREE.AmbientLight(0x404040, 1.5));
+      const rimLight = new THREE.SpotLight(0x00ffff, 100);
+      rimLight.position.set(20, 20, -20);
+      rimLight.lookAt(0, 0, 0);
+      scene.add(rimLight);
+      const fillLight = new THREE.PointLight(0x0044ff, 5);
+      fillLight.position.set(-10, -10, 10);
+      scene.add(fillLight);
+
+      // --- Post Processing ---
+      const composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      // Bloom optimized: High Threshold to remove general glow, focus on sparks
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        0.5,
+        0.1,
+        0.85
+      );
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
+
+      // --- Animations ---
+      const tl = gsap.timeline({
+        scrollTrigger: {
+          trigger: "body",
+          start: "top top",
+          end: "bottom bottom",
+          scrub: 1.5,
+        },
+      });
+
+      // 1. Hero Text Reveal with Particle Animation
+      const heroTl = gsap.timeline({ delay: 0.5 });
+
+      // 파티클 시스템을 위한 변수
+      let heroParticleGroup = new THREE.Group();
+      scene.add(heroParticleGroup);
+
+      // 글자 위치 계산 (캔버스 기반)
+      function getCharPositions(char) {
+        const tempCanvas = document.createElement("canvas");
+        tempCanvas.width = 256;
+        tempCanvas.height = 256;
+        const ctx = tempCanvas.getContext("2d");
+        ctx.font = "bold 120px Montserrat";
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(char, 128, 128);
+
+        const imageData = ctx.getImageData(0, 0, 256, 256);
+        const data = imageData.data;
+        const positions = [];
+
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] > 128) {
+            // Alpha 채널 확인
+            const pixelIndex = i / 4;
+            const x = ((pixelIndex % 256) - 128) * 0.08;
+            const y = (Math.floor(pixelIndex / 256) - 128) * 0.08;
+            positions.push(new THREE.Vector3(x, y, 0));
+          }
+        }
+
+        return positions.length > 0 ? positions : null;
+      }
+
+      // hero-title 글자별 파티클 애니메이션
+      function createHeroParticleAnimation() {
+        const heroElement = document.getElementById("hero-title");
+        const chars = heroElement.querySelectorAll(".hero-char");
+
+        // 파티클 텍스처 (작은 원)
+        const particleTexture = document.createElement("canvas");
+        particleTexture.width = 32;
+        particleTexture.height = 32;
+        const ptx = particleTexture.getContext("2d");
+        ptx.fillStyle = "#00ffff";
+        ptx.beginPath();
+        ptx.arc(16, 16, 16, 0, Math.PI * 2);
+        ptx.fill();
+
+        const pTexture = new THREE.CanvasTexture(particleTexture);
+
+        let charIndex = 0;
+
+        chars.forEach((charEl, index) => {
+          const char = charEl.textContent;
+          if (char === " " || char === "\n") return;
+
+          // 글자 형태 위치 가져오기
+          const targetPositions = getCharPositions(char);
+          if (!targetPositions) return;
+
+          const particleCount = Math.min(targetPositions.length, 150);
+
+          const particleGeometry = new THREE.BufferGeometry();
+          const positions = new Float32Array(particleCount * 3);
+          const finalPositions = new Float32Array(particleCount * 3);
+
+          // 초기 위치: 랜덤 (안개 상태)
+          for (let i = 0; i < particleCount; i++) {
+            positions[i * 3] = (Math.random() - 0.5) * 20;
+            positions[i * 3 + 1] = (Math.random() - 0.5) * 20;
+            positions[i * 3 + 2] = (Math.random() - 0.5) * 10;
+
+            // 최종 위치: 글자 형태
+            if (i < targetPositions.length) {
+              const tp = targetPositions[i];
+              finalPositions[i * 3] = tp.x;
+              finalPositions[i * 3 + 1] = tp.y - 1; // 글자 오프셋
+              finalPositions[i * 3 + 2] = tp.z;
+            }
+          }
+
+          particleGeometry.setAttribute(
+            "position",
+            new THREE.BufferAttribute(positions, 3)
+          );
+          particleGeometry.userData.finalPositions = finalPositions;
+
+          const material = new THREE.PointsMaterial({
+            map: pTexture,
+            size: 0.2,
+            sizeAttenuation: true,
+            transparent: true,
+            opacity: 0.9,
+            color: 0x00ffff,
+          });
+
+          const points = new THREE.Points(particleGeometry, material);
+          heroParticleGroup.add(points);
+
+          // 파티클을 최종 위치로 애니메이션
+          const delay = charIndex * 0.12; // 120ms 시간차
+          const positions_obj = { t: 0 };
+
+          gsap.to(positions_obj, {
+            t: 1,
+            duration: 0.8,
+            delay: delay + 0.5,
+            ease: "power2.inOut",
+            onUpdate: function () {
+              const posArray = points.geometry.attributes.position.array;
+
+              for (let i = 0; i < particleCount; i++) {
+                posArray[i * 3] +=
+                  (finalPositions[i * 3] - posArray[i * 3]) * 0.15;
+                posArray[i * 3 + 1] +=
+                  (finalPositions[i * 3 + 1] - posArray[i * 3 + 1]) * 0.15;
+                posArray[i * 3 + 2] +=
+                  (finalPositions[i * 3 + 2] - posArray[i * 3 + 2]) * 0.15;
+              }
+
+              points.geometry.attributes.position.needsUpdate = true;
+            },
+          });
+
+          // 파티클 투명도 감소
+          gsap.to(points.material, {
+            opacity: 0,
+            duration: 0.5,
+            delay: delay + 1.3,
+            ease: "power2.in",
+          });
+
+          charIndex++;
+        });
+      }
+
+      createHeroParticleAnimation();
+
+      // 글자 하나씩 나타나기
+      const chars = document.querySelectorAll(".hero-char");
+      let charCount = 0;
+      chars.forEach((char, index) => {
+        if (char.textContent !== " " && char.textContent !== "\n") {
+          heroTl.to(
+            char,
+            {
+              opacity: 1,
+              duration: 0.2,
+              ease: "power2.out",
+            },
+            charCount * 0.12 + 1.3
+          );
+          charCount++;
+        }
+      });
+
+      // 다른 요소들의 애니메이션
+      heroTl
+        .to("p", { y: 30, opacity: 0, duration: 0 }, 0)
+        .to("p", { y: 0, opacity: 1, duration: 0.8, ease: "power2.out" }, "+=2")
+        .to("nav", { opacity: 1, duration: 1 }, "-=0.5")
+        .to(".scroll-hint", { opacity: 0.8, duration: 1 }, "-=0.5");
+
+      // Earth Intro: Rotate & Scale Down from Huge
+      heroTl.from(
+        earthGroup.scale,
+        { x: 0.5, y: 0.5, z: 0.5, duration: 2.5, ease: "power2.out" },
+        0
+      );
+
+      // 1 -> 2: Earth moves to Left-Bottom (Cropped view shift)
+      tl.to(earthGroup.position, { x: -8, y: -4, z: 2, duration: 1 }, "s1")
+        .to(earthGroup.rotation, { y: 1.0, duration: 1 }, "s1")
+        .to(earthGroup.scale, { x: 1.5, y: 1.5, z: 1.5, duration: 1 }, "s1")
+        .to(cable.points[4], { x: -13, y: -2, z: 12, duration: 1 }, "s1")
+        .to("#jack-target-2", { opacity: 1, duration: 0.5 }, "s1-=0.5");
+
+      // 2 -> 3: Move to Right-Middle (Cropped)
+      tl.to(earthGroup.position, { x: 9, y: 0, z: 4, duration: 1 }, "s2")
+        .to(earthGroup.rotation, { y: 2.0, duration: 1 }, "s2")
+        .to(cable.points[4], { x: 5, y: 5, z: 8, duration: 1 }, "s2")
+        .to("#jack-target-2", { opacity: 0, duration: 0.2 }, "s2");
+
+      // 3 -> 4: Center-Bottom (Inquiry Focus)
+      tl.to(earthGroup.position, { x: 0, y: -8, z: 2, duration: 1 }, "s3")
+        .to(earthGroup.rotation, { y: 3.5, duration: 1 }, "s3")
+        .to(cable.points[1], { x: 0, y: 0, z: -100 }, "s3")
+        .to(cable.points[4], { x: 0, y: -1, z: 14 }, "s3")
+        .to("#jack-target-4", { opacity: 1, duration: 0.5 }, "s3-=0.5");
+
+      gsap.utils.toArray(".content-wrapper").forEach((wrapper, i) => {
+        const section = wrapper.parentElement;
+        if (i === 0) return;
+
+        const elems = section.querySelectorAll(
+          "h2, h3, p, .feature-item, .work-item, .cta-btn, .inquiry-form"
+        );
+
+        gsap.fromTo(
+          elems,
+          { y: 50, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.8,
+            stagger: 0.1,
+            ease: "power2.out",
+            scrollTrigger: {
+              trigger: section,
+              start: "top 70%",
+              end: "top 30%",
+              toggleActions: "play none none reverse",
+              onEnter: () => {
+                gsap.to(bgMat.uniforms.uSection, { value: i, duration: 1.0 });
+              },
+              onEnterBack: () => {
+                gsap.to(bgMat.uniforms.uSection, { value: i, duration: 1.0 });
+              },
+            },
+          }
+        );
+      });
+
+      // --- Toggle Button Logic (Complete Separation) ---
+      document.getElementById("toggle-bg-btn").addEventListener("click", () => {
+        isAuroraMode = !isAuroraMode;
+        const btn = document.getElementById("toggle-bg-btn");
+        const canvasContainer = document.getElementById("canvas-container");
+        const auroraEl = document.getElementById("aurora");
+
+        if (isAuroraMode) {
+          // Aurora 모드: Nebula 숨기고 Aurora(지구본 + 케이블)만 표시
+          btn.textContent = "Switch Background: Swirling Nebula";
+
+          // Three.js 기본 렌더러 숨기기
+          canvasContainer.classList.add("inactive");
+          canvasContainer.style.opacity = "0";
+          canvasContainer.style.visibility = "hidden";
+
+          // Aurora 배경 보이기 (지구본, 케이블, 오로라 셰이더 배경)
+          auroraEl.classList.add("active");
+          auroraEl.style.opacity = "1";
+          auroraEl.style.visibility = "visible";
+
+          // Aurora 렌더 루프 시작 (Three.js 렌더러가 Aurora 캔버스에 렌더링)
+          if (!auroraRequestID) renderAurora();
+        } else {
+          // Nebula 모드: Aurora 숨기고 Nebula(지구본 + 케이블 + Nebula Shader)만 표시
+          btn.textContent = "Switch Background: Aurora";
+
+          // Three.js 기본 렌더러 보이기
+          canvasContainer.classList.remove("inactive");
+          canvasContainer.style.opacity = "1";
+          canvasContainer.style.visibility = "visible";
+
+          // Aurora 배경 숨기기
+          auroraEl.classList.remove("active");
+          auroraEl.style.opacity = "0";
+
+          // Transition 완료 후 visibility 숨김
+          setTimeout(() => {
+            if (!isAuroraMode) auroraEl.style.visibility = "hidden";
+          }, 360);
+
+          // Aurora 렌더 루프 중지
+          if (auroraRequestID) {
+            cancelAnimationFrame(auroraRequestID);
+            auroraRequestID = null;
+          }
+        }
+      });
+
+      // Loop
+      const mouse = new THREE.Vector2();
+      const targetMouse = new THREE.Vector2();
+      document.addEventListener("mousemove", (e) => {
+        targetMouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        targetMouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        if (isAuroraMode) {
+          pointer.targetX = e.clientX;
+          pointer.targetY = e.clientY;
+        }
+      });
+
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = clock.getDelta();
+        const time = performance.now() * 0.001;
+        const now = Date.now();
+
+        mouse.lerp(targetMouse, 0.05);
+        bgMat.uniforms.time.value = time;
+        bgMat.uniforms.mouse.value = mouse;
+
+        camera.position.x = mouse.x * 0.2;
+        camera.position.y = mouse.y * 0.2;
+        camera.lookAt(scene.position);
+
+        // Hero 파티클 업데이트
+        if (heroParticleGroup) {
+          heroParticleGroup.children.forEach((points) => {
+            const positions = points.geometry.attributes.position.array;
+            const velocities = points.geometry.userData.velocities;
+
+            for (let i = 0; i < positions.length; i += 3) {
+              // 파티클 이동 (안개 효과)
+              positions[i] += velocities[i];
+              positions[i + 1] += velocities[i + 1];
+              positions[i + 2] += velocities[i + 2];
+
+              // 범위 벗어나면 복귀
+              if (Math.abs(positions[i]) > 15) velocities[i] *= -1;
+              if (Math.abs(positions[i + 1]) > 15) velocities[i + 1] *= -1;
+              if (Math.abs(positions[i + 2]) > 15) velocities[i + 2] *= -1;
+            }
+
+            points.geometry.attributes.position.needsUpdate = true;
+          });
+        }
+
+        cable.updateGeometry();
+        earthGroup.rotation.z += 0.0003;
+        earthGroup.rotation.y += 0.0001;
+
+        if (continentMat.userData.shader)
+          continentMat.userData.shader.uniforms.time.value = time;
+
+        if (now - lastLineCreationTime > 800 && activeLines.length < 6) {
+          createNetworkLine();
+          lastLineCreationTime = now;
+        }
+
+        // Update lines and ripples
+        for (let i = activeLines.length - 1; i >= 0; i--) {
+          const line = activeLines[i];
+          const progress =
+            (now - line.userData.startTime) / line.userData.duration;
+
+          if (progress < 1.0) {
+            line.material.uniforms.time.value = progress;
+          } else {
+            createRipple(line.userData.endPoint);
+            earthGroup.remove(line);
+            activeLines.splice(i, 1);
+          }
+        }
+
+        // Update ripples
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const ripple = ripples[i];
+          ripple.update(dt);
+          if (ripple.isFinished()) {
+            ripple.dispose();
+            ripples.splice(i, 1);
+          }
+        }
+
+        // Nebula 모드: 기본 렌더러로 렌더링
+        if (!isAuroraMode) {
+          composer.render();
+        } else {
+          // Aurora 모드: Aurora Three 렌더러로 렌더링
+          const auroraThreeRend = initAuroraThreeRenderer();
+          auroraThreeRend.render(scene, camera);
+        }
+      }
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setSize(window.innerWidth, window.innerHeight);
+        bgMat.uniforms.resolution.value.set(
+          window.innerWidth,
+          window.innerHeight
+        );
+      });
+
+      document.getElementById("loading").style.display = "none";
+
+      animate();
+    </script>
+  </body>
+</html>

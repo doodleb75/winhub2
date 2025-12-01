@@ -1,0 +1,1842 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WINHUB - Final Masterpiece</title>
+    <style>
+      @font-face {
+        font-family: "TWKLausanne";
+        src: url("assets/fonts/TWKLausanne-200.DUfGGNya.woff2") format("woff2");
+        font-weight: 200;
+        font-display: swap;
+      }
+
+      @import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@100;300;400;600;700&family=Noto+Sans+KR:wght@100;300;400;500;700&display=swap");
+
+      :root {
+        --primary-color: #00ffff;
+        --text-main: #ffffff;
+        --text-sub: #cccccc;
+        --line-color: rgba(255, 255, 255, 0.15);
+        --input-bg: rgba(255, 255, 255, 0.05);
+      }
+
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #000;
+        font-family: "TWKLausanne", "Noto Sans KR", sans-serif;
+        color: var(--text-main);
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+
+      /* Canvas Layering */
+      #canvas-container {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+        pointer-events: none;
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 360ms ease, visibility 360ms linear;
+      }
+
+      #canvas-container canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+        pointer-events: none;
+        display: block;
+      }
+
+      /* WebGL Aurora Canvas */
+      #aurora {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 0;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 360ms ease, visibility 360ms linear;
+        pointer-events: none;
+      }
+
+      /* Matrix Rain Canvas (Overlay on Aurora) */
+      #matrix {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 0; /* Same level as Aurora initially, handled by active class */
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 360ms ease, visibility 360ms linear;
+        pointer-events: none;
+        mix-blend-mode: screen; /* Blends nicely with the aurora */
+      }
+
+      #aurora.active,
+      #matrix.active {
+        z-index: 1;
+      }
+
+      #canvas-container.inactive {
+        z-index: 0;
+      }
+
+      /* --- Navigation --- */
+      nav {
+        position: fixed;
+        top: 0;
+        width: 100%;
+        padding: 30px 50px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        z-index: 100;
+        box-sizing: border-box;
+        mix-blend-mode: difference;
+        pointer-events: none;
+      }
+
+      .logo {
+        /* font-family: "Montserrat", sans-serif; */
+        font-weight: 700;
+        font-size: 1.5rem;
+        letter-spacing: 0.1em;
+        color: #fff;
+        pointer-events: auto;
+      }
+
+      /* --- 햄버거 메뉴 버튼 스타일 (Final Fix) --- */
+      .menu-toggle {
+        position: fixed;
+        top: 30px;
+        right: 50px;
+        width: 50px;
+        height: 50px;
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        padding: 0;
+        z-index: 200;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+      }
+
+      /* 3개의 막대 라인 */
+      .menu-toggle span {
+        position: absolute;
+        width: 24px;
+        height: 2px;
+        background-color: #ffffff;
+        border-radius: 1px;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        left: 50%;
+        box-shadow: 0 0 4px rgba(0, 0, 0, 0.5);
+      }
+
+      .menu-toggle span:nth-child(1) {
+        top: calc(50% - 10px);
+        transform: translateX(-50%);
+      }
+      .menu-toggle span:nth-child(2) {
+        top: 50%;
+        transform: translate(-50%, -50%);
+      }
+      .menu-toggle span:nth-child(3) {
+        top: calc(50% + 8px);
+        transform: translateX(-50%);
+      }
+
+      .menu-toggle:not(.active):hover span:nth-child(1) {
+        transform: translateX(-50%) translateX(4px);
+      }
+      .menu-toggle:not(.active):hover span:nth-child(2) {
+        transform: translate(-50%, -50%) translateX(-4px);
+      }
+      .menu-toggle:not(.active):hover span:nth-child(3) {
+        transform: translateX(-50%) translateX(4px);
+      }
+
+      .menu-toggle.active span:nth-child(1) {
+        top: 50%;
+        transform: translate(-50%, -50%) rotate(45deg);
+      }
+      .menu-toggle.active span:nth-child(2) {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0);
+      }
+      .menu-toggle.active span:nth-child(3) {
+        top: 50%;
+        transform: translate(-50%, -50%) rotate(-45deg);
+      }
+
+      /* --- Full Screen Menu Overlay --- */
+      #menu-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(10px);
+        z-index: 150;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 0.4s ease, visibility 0.4s;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+      }
+
+      #menu-overlay.active {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+      }
+
+      .overlay-menu-items {
+        display: flex;
+        flex-direction: column;
+        gap: 40px;
+        text-align: center;
+      }
+
+      .overlay-menu-items span {
+        /* font-family: "Montserrat", sans-serif; */
+        font-size: 2.5rem;
+        font-weight: 300;
+        color: #fff;
+        cursor: pointer;
+        opacity: 0;
+        transform: translateY(20px);
+        transition: color 0.3s, opacity 0.5s ease, transform 0.5s ease;
+      }
+
+      #menu-overlay.active .overlay-menu-items span {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      #menu-overlay.active .overlay-menu-items span:nth-child(1) {
+        transition-delay: 0.1s;
+      }
+      #menu-overlay.active .overlay-menu-items span:nth-child(2) {
+        transition-delay: 0.2s;
+      }
+      #menu-overlay.active .overlay-menu-items span:nth-child(3) {
+        transition-delay: 0.3s;
+      }
+
+      .overlay-menu-items span:hover {
+        color: var(--primary-color);
+      }
+
+      /* --- Sections --- */
+      .section {
+        min-height: 100vh;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        position: relative;
+        z-index: 10;
+        padding: 0 10vw;
+        box-sizing: border-box;
+        pointer-events: none;
+      }
+
+      .content-wrapper {
+        pointer-events: auto;
+        max-width: 1200px;
+        width: 100%;
+        margin: 0 auto;
+      }
+
+      h1,
+      h2,
+      h3,
+      h4,
+      p,
+      span {
+        text-shadow: none !important;
+      }
+
+      h2 {
+        /* font-family: "Montserrat", sans-serif; */
+        font-size: 0.9rem;
+        color: var(--primary-color);
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+        margin-bottom: 20px;
+        font-weight: 600;
+      }
+
+      h3 {
+        font-size: 3.5rem;
+        font-weight: 300;
+        line-height: 1.2;
+        margin-bottom: 40px;
+        word-break: keep-all;
+        color: #fff;
+      }
+
+      p {
+        font-size: 1.1rem;
+        font-weight: 300;
+        color: var(--text-sub);
+        line-height: 1.7;
+        max-width: 600px;
+        word-break: keep-all;
+      }
+
+      /* --- Section 1: Hero --- */
+      #sec1 {
+        align-items: flex-start;
+        text-align: left;
+      }
+
+      .hero-title {
+        /* font-family: "Montserrat", sans-serif; */
+        font-size: 7vw;
+        font-weight: 100;
+        line-height: 0.95;
+        letter-spacing: -0.04em;
+        color: #fff;
+        margin-bottom: 30px;
+      }
+
+      .hero-title strong {
+        font-weight: 700;
+        color: #fff;
+      }
+
+      .scroll-hint {
+        position: absolute;
+        bottom: 50px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 0.8rem;
+        opacity: 0;
+        letter-spacing: 0.2em;
+        color: var(--primary-color);
+        animation: bounce 2s infinite;
+      }
+
+      @keyframes bounce {
+        0%,
+        20%,
+        50%,
+        80%,
+        100% {
+          transform: translateX(-50%) translateY(0);
+        }
+        40% {
+          transform: translateX(-50%) translateY(-10px);
+        }
+        60% {
+          transform: translateX(-50%) translateY(-5px);
+        }
+      }
+
+      /* --- Section 2: Advantage --- */
+      #sec2 {
+        align-items: flex-end;
+      }
+      #sec2 .content-wrapper {
+        margin-right: 0;
+        margin-left: auto;
+        width: 55%;
+      }
+
+      #sec2 .feature-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 40px;
+        margin-top: 40px;
+        border-top: 1px solid var(--line-color);
+        padding-top: 40px;
+      }
+
+      .feature-item {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+
+      .feature-item h4 {
+        font-size: 1.4rem;
+        font-weight: 500;
+        margin-bottom: 15px;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+
+      .feature-icon {
+        width: 50px;
+        height: 50px;
+        stroke: var(--primary-color);
+        stroke-width: 1.5;
+        fill: none;
+        flex-shrink: 0;
+        overflow: visible;
+        filter: drop-shadow(0 0 8px rgba(0, 255, 255, 0.3));
+      }
+
+      .anim-tech .pulse-circle {
+        transform-origin: center;
+        animation: pulseRing 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        opacity: 0;
+      }
+      .anim-tech .path-flow {
+        stroke-dasharray: 10;
+        stroke-dashoffset: 20;
+        animation: flowLine 1s linear infinite;
+      }
+      .anim-strat .block {
+        transition: transform 0.5s;
+        fill: rgba(0, 255, 255, 0.1);
+      }
+      .anim-strat .block-move {
+        animation: slideBlock 3s cubic-bezier(0.68, -0.55, 0.27, 1.55) infinite;
+      }
+      .anim-exec .circle {
+        stroke-dasharray: 100;
+        stroke-dashoffset: 100;
+        animation: drawCircle 2s ease-out infinite;
+      }
+      .anim-exec .check {
+        stroke-dasharray: 30;
+        stroke-dashoffset: 30;
+        animation: drawCheck 2s ease-out infinite;
+        stroke-width: 2;
+      }
+
+      @keyframes flowLine {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes pulseRing {
+        0% {
+          transform: scale(0.8);
+          opacity: 0.8;
+        }
+        100% {
+          transform: scale(1.5);
+          opacity: 0;
+        }
+      }
+      @keyframes slideBlock {
+        0%,
+        100% {
+          transform: translate(0, 0);
+        }
+        50% {
+          transform: translate(5px, 5px);
+        }
+      }
+      @keyframes drawCircle {
+        0% {
+          stroke-dashoffset: 100;
+        }
+        50%,
+        100% {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes drawCheck {
+        0%,
+        40% {
+          stroke-dashoffset: 30;
+        }
+        80%,
+        100% {
+          stroke-dashoffset: 0;
+        }
+      }
+
+      /* --- Section 3: Works --- */
+      #sec3 {
+        justify-content: flex-start;
+        padding-top: 150px;
+      }
+
+      .works-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin-bottom: 60px;
+        border-bottom: 1px solid var(--line-color);
+        padding-bottom: 30px;
+      }
+
+      .works-list {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .work-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 35px 0;
+        border-bottom: 1px solid var(--line-color);
+        transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        cursor: pointer;
+        opacity: 0;
+        transform: translateY(20px);
+      }
+
+      .work-item:hover {
+        padding-left: 40px;
+        background: linear-gradient(90deg, rgba(0, 255, 255, 0.1), transparent);
+        border-bottom: 1px solid var(--primary-color);
+      }
+
+      .work-title {
+        font-size: 1.8rem;
+        font-weight: 400;
+        color: #fff;
+      }
+      .work-cat {
+        /* font-family: "Montserrat", sans-serif; */
+        font-size: 0.9rem;
+        color: var(--primary-color);
+        letter-spacing: 0.1em;
+        font-weight: 600;
+      }
+
+      /* --- Section 4: Partner --- */
+      #sec4 {
+        align-items: center;
+        text-align: center;
+        justify-content: center;
+      }
+
+      .partner-box {
+        border: 1px solid var(--line-color);
+        padding: 80px 100px;
+        background: rgba(0, 10, 20, 0.7);
+        backdrop-filter: blur(20px);
+        border-radius: 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        opacity: 0;
+        transform: scale(0.95);
+        max-width: 800px;
+      }
+
+      .inquiry-form {
+        width: 100%;
+        margin-top: 50px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        text-align: left;
+      }
+      .form-row {
+        display: flex;
+        gap: 20px;
+      }
+      .form-group {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+      }
+      .form-group label {
+        font-size: 0.85rem;
+        color: var(--text-sub);
+        margin-bottom: 8px;
+        font-weight: 500;
+      }
+      .form-input,
+      .form-textarea {
+        width: 100%;
+        padding: 16px;
+        background: var(--input-bg);
+        border: 1px solid var(--line-color);
+        border-radius: 10px;
+        color: white;
+        font-family: "Noto Sans KR", sans-serif;
+        font-size: 1rem;
+        box-sizing: border-box;
+        transition: all 0.3s;
+      }
+      .form-textarea {
+        resize: vertical;
+        min-height: 120px;
+      }
+      .form-input:focus,
+      .form-textarea:focus {
+        outline: none;
+        border-color: var(--primary-color);
+        background: rgba(255, 255, 255, 0.1);
+        box-shadow: 0 0 15px rgba(0, 255, 255, 0.1);
+      }
+
+      .cta-btn {
+        margin-top: 40px;
+        padding: 20px 0;
+        border: none;
+        background: linear-gradient(90deg, #0088ff, #00ffff);
+        color: #000;
+        /* font-family: "Montserrat", sans-serif; */
+        font-weight: 700;
+        font-size: 1.1rem;
+        cursor: pointer;
+        transition: all 0.3s;
+        letter-spacing: 0.05em;
+        width: 100%;
+        border-radius: 10px;
+      }
+      .cta-btn:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 10px 30px rgba(0, 255, 255, 0.3);
+        filter: brightness(1.1);
+      }
+
+      #toggle-bg-btn {
+        position: fixed;
+        top: 100px;
+        right: 50px;
+        z-index: 90;
+        padding: 10px 25px;
+        background: rgba(0, 0, 0, 0.5);
+        border: 1px solid var(--primary-color);
+        color: var(--primary-color);
+        cursor: pointer;
+        border-radius: 30px;
+        /* font-family: "Montserrat", sans-serif; */
+        font-size: 0.8rem;
+        transition: all 0.3s;
+        backdrop-filter: blur(5px);
+      }
+      #toggle-bg-btn:hover {
+        background: var(--primary-color);
+        color: black;
+      }
+
+      #loading {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        color: var(--primary-color);
+        /* font-family: "Montserrat", sans-serif; */
+        z-index: 200;
+        letter-spacing: 0.2em;
+        transition: opacity 0.5s;
+        font-size: 1.5rem;
+      }
+
+      .jack-indicator {
+        position: absolute;
+        left: 10vw;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 60px;
+        height: 60px;
+        border: 1px solid var(--primary-color);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        box-shadow: 0 0 20px rgba(0, 255, 255, 0.2);
+        background: rgba(0, 0, 0, 0.2);
+        backdrop-filter: blur(5px);
+      }
+      .jack-indicator::after {
+        content: "";
+        width: 10px;
+        height: 10px;
+        background: var(--primary-color);
+        border-radius: 50%;
+        box-shadow: 0 0 15px var(--primary-color);
+      }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.4/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.4/ScrollTrigger.min.js"></script>
+    <script
+      async
+      src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"
+    ></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="loading">INITIALIZING SYSTEM...</div>
+
+    <!-- Nav -->
+    <nav>
+      <div class="logo">WINHUB</div>
+    </nav>
+
+    <!-- Hamburger Menu -->
+    <button class="menu-toggle" id="menu-toggle" aria-label="Toggle Menu">
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+
+    <div id="menu-overlay">
+      <div class="overlay-menu-items">
+        <span onclick="scrollToSection(1)">ADVANTAGE</span>
+        <span onclick="scrollToSection(2)">WORKS</span>
+        <span onclick="scrollToSection(3)">CONTACT</span>
+      </div>
+    </div>
+
+    <button id="toggle-bg-btn">Switch Background: Aurora</button>
+
+    <div id="canvas-container"></div>
+    <canvas id="aurora"></canvas>
+    <canvas id="matrix"></canvas>
+
+    <script id="Vertexshader" type="x-shader/x-vertex">
+      attribute vec2 a_position;
+      void main() { gl_Position = vec4(a_position, 0.0, 1.0); }
+    </script>
+    <script id="fragShader" type="x-shader/x-fragment">
+      #ifdef GL_ES
+      precision mediump float;
+      #endif
+
+      uniform float u_time;
+      uniform vec2 u_pointer_position;
+
+      // Fast Noise
+      vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+      float snoise(vec2 v) {
+          const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+          vec2 i  = floor(v + dot(v, C.yy) ); vec2 x0 = v - i + dot(i, C.xx);
+          vec2 i1; i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+          vec4 x12 = x0.xyxy + C.xxzz; x12.xy -= i1;
+          i = mod289(i);
+          vec3 p = permute( permute( i.y + vec3(0.0, i1.y, 1.0 )) + i.x + vec3(0.0, i1.x, 1.0 ));
+          vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
+          m = m*m ; m = m*m ;
+          vec3 x = 2.0 * fract(p * C.www) - 1.0; vec3 h = abs(x) - 0.5; vec3 ox = floor(x + 0.5); vec3 a0 = x - ox;
+          m *= 1.79284291400159 - 0.85373472095314 * ( a0*a0 + h*h );
+          vec3 g; g.x  = a0.x  * x0.x  + h.x  * x0.y; g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+          return 130.0 * dot(m, g);
+      }
+
+      void main() {
+          vec2 st = gl_FragCoord.xy / vec2(1000.0, 1000.0);
+          float t = u_time * 0.0003;
+          vec2 p = st;
+          p.y *= 0.2;
+          float n1 = snoise(p * 3.0 + vec2(0.0, t));
+          float n2 = snoise(p * 6.0 - vec2(t * 0.5, 0.0));
+          float wave = sin(st.x * 5.0 + t * 2.0) * 0.1;
+          float intensity = smoothstep(0.1, 0.7, n1 + n2 * 0.5 + wave);
+          vec3 colDeep = vec3(0.0, 0.05, 0.1);
+          vec3 colAurora = vec3(0.0, 0.8, 0.5);
+          vec3 colTop = vec3(0.4, 0.0, 0.6);
+          vec3 color = mix(colDeep, colAurora, intensity * st.y);
+          color = mix(color, colTop, intensity * n2 * st.y);
+          gl_FragColor = vec4(color, 1.0);
+      }
+    </script>
+
+    <!-- Section 1: Hero -->
+    <section class="section" id="sec1" data-section="0">
+      <div class="content-wrapper">
+        <h1 class="hero-title">
+          CONNECTS<br />
+          TO EMPOWER<br />
+          YOUR SUCCESS
+        </h1>
+        <p>
+          고객의 비즈니스를 성공으로 이끄는<br />가장 강력한 디지털 파트너십
+        </p>
+        <div class="scroll-hint">SCROLL DOWN</div>
+      </div>
+    </section>
+
+    <!-- Section 2: Advantage -->
+    <section class="section" id="sec2" data-section="1">
+      <div class="content-wrapper">
+        <h2>WINHUB ADVANTAGE</h2>
+        <h3>혁신을 선도하는 기술력과<br />맞춤형 전략의 조화</h3>
+
+        <div class="feature-grid">
+          <div class="feature-item">
+            <h4>
+              <svg class="feature-icon anim-tech" viewBox="0 0 48 48">
+                <circle cx="24" cy="24" r="3" fill="white" />
+                <circle
+                  cx="24"
+                  cy="24"
+                  r="12"
+                  class="pulse-circle"
+                  stroke="var(--primary-color)"
+                  stroke-width="1"
+                  fill="none"
+                />
+                <path
+                  class="path-flow"
+                  d="M24 14 V4 M24 34 V44 M14 24 H4 M34 24 H44 M17 17 L10 10 M31 17 L38 10 M17 31 L10 38 M31 31 L38 38"
+                  stroke="white"
+                  stroke-width="1.5"
+                />
+                <circle class="node" cx="10" cy="10" r="2" />
+                <circle class="node" cx="38" cy="10" r="2" />
+                <circle class="node" cx="10" cy="38" r="2" />
+                <circle class="node" cx="38" cy="38" r="2" />
+              </svg>
+              Technological Innovation
+            </h4>
+            <p>
+              AI, Cloud, Big Data 등 최신 기술 트렌드를 깊이 있게 이해하고
+              비즈니스에 적용하여 복잡한 과제를 해결합니다.
+            </p>
+          </div>
+          <div class="feature-item">
+            <h4>
+              <svg class="feature-icon anim-strat" viewBox="0 0 48 48">
+                <rect
+                  class="block"
+                  x="10"
+                  y="10"
+                  width="12"
+                  height="12"
+                  stroke="white"
+                  stroke-width="1.5"
+                />
+                <rect
+                  class="block"
+                  x="26"
+                  y="10"
+                  width="12"
+                  height="12"
+                  stroke="white"
+                  stroke-width="1.5"
+                />
+                <rect
+                  class="block block-move"
+                  x="10"
+                  y="26"
+                  width="12"
+                  height="12"
+                  stroke="var(--primary-color)"
+                  stroke-width="1.5"
+                />
+                <rect
+                  class="block"
+                  x="26"
+                  y="26"
+                  width="12"
+                  height="12"
+                  stroke="white"
+                  stroke-width="1.5"
+                />
+              </svg>
+              Customized Strategy
+            </h4>
+            <p>
+              단순 솔루션 공급을 넘어, 고객의 비즈니스 환경을 분석하여 최적의
+              전략을 제시하고 실행합니다.
+            </p>
+          </div>
+          <div class="feature-item">
+            <h4>
+              <svg class="feature-icon anim-exec" viewBox="0 0 48 48">
+                <path
+                  class="shield"
+                  d="M24 4 C36 4 44 14 44 24 C44 36 36 44 24 44 C12 44 4 36 4 24 C4 14 12 4 24 4 Z"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="1.5"
+                />
+                <path
+                  class="check"
+                  d="M14 24 L22 32 L34 16"
+                  fill="none"
+                  stroke="var(--primary-color)"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              Reliable Execution
+            </h4>
+            <p>
+              다양한 산업 분야에서 축적한 풍부한 SI 프로젝트 경험을 바탕으로
+              약속된 기간 내 최고 품질을 보장합니다.
+            </p>
+          </div>
+        </div>
+        <div class="jack-indicator" id="jack-target-2"></div>
+      </div>
+    </section>
+
+    <!-- Section 3: Works -->
+    <section class="section" id="sec3" data-section="2">
+      <div class="content-wrapper">
+        <div class="works-header">
+          <h2>SELECTED WORKS</h2>
+          <p style="margin: 0">우리가 만들어온 혁신의 기록들</p>
+        </div>
+        <div class="works-list">
+          <div class="work-item">
+            <span class="work-title">금융 차세대 시스템 구축</span>
+            <span class="work-cat">FINANCE / SI</span>
+          </div>
+          <div class="work-item">
+            <span class="work-title">공공기관 클라우드 전환</span>
+            <span class="work-cat">PUBLIC / CLOUD</span>
+          </div>
+          <div class="work-item">
+            <span class="work-title">스마트 팩토리 데이터 플랫폼</span>
+            <span class="work-cat">MANUFACTURING / DATA</span>
+          </div>
+          <div class="work-item">
+            <span class="work-title">글로벌 이커머스 고도화</span>
+            <span class="work-cat">COMMERCE / PLATFORM</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Partner & Inquiry -->
+    <section class="section" id="sec4" data-section="3">
+      <div class="container partner-box content-wrapper">
+        <h2>YOUR SUCCESS PARTNER</h2>
+        <h3>함께 만들어갈 디지털 혁신,<br />지금 시작하세요.</h3>
+        <p>귀사의 성공적인 미래 설계를 위한 최적의 로드맵을 제시해 드립니다.</p>
+
+        <div class="inquiry-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Name</label
+              ><input type="text" class="form-input" placeholder="Your Name" />
+            </div>
+            <div class="form-group">
+              <label>Company</label
+              ><input
+                type="text"
+                class="form-input"
+                placeholder="Company Name"
+              />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Email</label
+            ><input
+              type="email"
+              class="form-input"
+              placeholder="email@address.com"
+            />
+          </div>
+          <div class="form-group">
+            <label>Message</label
+            ><textarea
+              class="form-textarea"
+              placeholder="Tell us about your project..."
+            ></textarea>
+          </div>
+          <button class="cta-btn">SEND INQUIRY</button>
+        </div>
+        <div
+          class="jack-indicator"
+          id="jack-target-4"
+          style="left: 50%; top: 40%"
+        ></div>
+      </div>
+    </section>
+
+    <script type="module">
+      import * as THREE from "three";
+      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+      import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+      import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+      import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+      import { FilmPass } from "three/addons/postprocessing/FilmPass.js";
+      import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      // --- Menu Toggle Logic ---
+      const menuToggle = document.getElementById("menu-toggle");
+      const menuOverlay = document.getElementById("menu-overlay");
+      const menuItems = document.querySelectorAll(".overlay-menu-items span");
+
+      menuToggle.addEventListener("click", () => {
+        menuToggle.classList.toggle("active");
+        menuOverlay.classList.toggle("active");
+      });
+
+      window.scrollToSection = (sectionIndex) => {
+        menuToggle.classList.remove("active");
+        menuOverlay.classList.remove("active");
+        const section = document.querySelector(
+          `.section[data-section="${sectionIndex}"]`
+        );
+        if (section) {
+          section.scrollIntoView({ behavior: "smooth" });
+        }
+      };
+
+      // --- Matrix Rain Logic ---
+      const matrixCanvas = document.getElementById("matrix");
+      const ctx = matrixCanvas.getContext("2d");
+      let matrixDrops = [];
+      const fontSize = 16;
+
+      function initMatrix() {
+        matrixCanvas.width = window.innerWidth;
+        matrixCanvas.height = window.innerHeight;
+        const columns = Math.floor(matrixCanvas.width / fontSize);
+        // Initialize all drops as "inactive" (below screen) to start with empty screen
+        matrixDrops = new Array(columns).fill(
+          Math.ceil(matrixCanvas.height / fontSize) + 50
+        );
+      }
+
+      function drawMatrix() {
+        // Transparent fade effect to let Aurora show through
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.fillStyle = "rgba(0, 0, 0, 0.05)";
+        ctx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+
+        // Reset to default for drawing text
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = "#0F0"; // Green text
+        ctx.font = fontSize + "px monospace";
+        ctx.shadowBlur = 5;
+        ctx.shadowColor = "#00FF00";
+
+        // --- Group Spawning Logic ---
+        // 2% chance per frame to spawn a new group of rain
+        if (Math.random() < 0.02) {
+          const groupSize = Math.floor(Math.random() * 10) + 5; // 5 to 14 columns
+          const startCol = Math.floor(Math.random() * matrixDrops.length);
+
+          for (let k = 0; k < groupSize; k++) {
+            const colIdx = (startCol + k) % matrixDrops.length;
+
+            // Only spawn if the column is currently inactive (off-screen)
+            if (matrixDrops[colIdx] * fontSize > matrixCanvas.height) {
+              // Start slightly above the screen with staggered offsets
+              matrixDrops[colIdx] = -Math.floor(Math.random() * 20);
+            }
+          }
+        }
+
+        for (let i = 0; i < matrixDrops.length; i++) {
+          const x = i * fontSize;
+          const y = matrixDrops[i] * fontSize;
+
+          // Draw the character only if relevant (optimization)
+          if (y > -fontSize && y < matrixCanvas.height + fontSize) {
+            const char = String.fromCharCode(0x30a0 + Math.random() * 96);
+            ctx.fillText(char, x, y);
+          }
+
+          // Move drop down
+          matrixDrops[i]++;
+
+          // No auto-reset here; let them fall off screen to become inactive
+        }
+
+        ctx.shadowBlur = 0;
+      }
+
+      window.addEventListener("resize", () => {
+        initMatrix();
+        resizeAuroraCanvas();
+      });
+
+      // --- Three.js & Background Logic ---
+      let isAuroraMode = false;
+      let auroraRequestID;
+      const auroraCanvas = document.getElementById("aurora");
+      const gl =
+        auroraCanvas.getContext("webgl") ||
+        auroraCanvas.getContext("experimental-webgl");
+      let auroraUniforms, auroraProgram;
+      const pointer = { x: 0, y: 0, targetX: 0, targetY: 0 };
+
+      if (gl) {
+        initAuroraGL();
+        initMatrix(); // Initialize Matrix
+        resizeAuroraCanvas();
+      }
+
+      function initAuroraGL() {
+        const vsSource = document.getElementById("Vertexshader").textContent;
+        const fsSource = document.getElementById("fragShader").textContent;
+        const compileShader = (type, source) => {
+          const shader = gl.createShader(type);
+          gl.shaderSource(shader, source);
+          gl.compileShader(shader);
+          if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return null;
+          return shader;
+        };
+        auroraProgram = gl.createProgram();
+        gl.attachShader(
+          auroraProgram,
+          compileShader(gl.VERTEX_SHADER, vsSource)
+        );
+        gl.attachShader(
+          auroraProgram,
+          compileShader(gl.FRAGMENT_SHADER, fsSource)
+        );
+        gl.linkProgram(auroraProgram);
+        gl.useProgram(auroraProgram);
+        auroraUniforms = {
+          time: gl.getUniformLocation(auroraProgram, "u_time"),
+          pointer: gl.getUniformLocation(auroraProgram, "u_pointer_position"),
+          scroll: gl.getUniformLocation(auroraProgram, "u_scroll_progress"),
+        };
+        const buffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(
+          gl.ARRAY_BUFFER,
+          new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+          gl.STATIC_DRAW
+        );
+        const posAttrib = gl.getAttribLocation(auroraProgram, "a_position");
+        gl.enableVertexAttribArray(posAttrib);
+        gl.vertexAttribPointer(posAttrib, 2, gl.FLOAT, false, 0, 0);
+      }
+
+      function renderAurora() {
+        if (!isAuroraMode) return;
+
+        // --- Aurora WebGL Draw ---
+        pointer.x += (pointer.targetX - pointer.x) * 0.1;
+        pointer.y += (pointer.targetY - pointer.y) * 0.1;
+        gl.uniform1f(auroraUniforms.time, performance.now());
+        gl.uniform2f(
+          auroraUniforms.pointer,
+          pointer.x / window.innerWidth,
+          1 - pointer.y / window.innerHeight
+        );
+        gl.uniform1f(
+          auroraUniforms.scroll,
+          window.scrollY / (2 * window.innerHeight)
+        );
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        // --- Matrix Overlay Draw ---
+        drawMatrix();
+
+        auroraRequestID = requestAnimationFrame(renderAurora);
+      }
+
+      function resizeAuroraCanvas() {
+        const dpr = Math.min(window.devicePixelRatio, 2);
+        auroraCanvas.width = window.innerWidth * dpr;
+        auroraCanvas.height = window.innerHeight * dpr;
+        gl.viewport(0, 0, auroraCanvas.width, auroraCanvas.height);
+
+        // Matrix resize handled in initMatrix called from listener
+      }
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(
+        45,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        1000
+      );
+      camera.position.set(0, 0, 15);
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: "high-performance",
+        alpha: true,
+      });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.setClearColor(0x000000, 0);
+      document
+        .getElementById("canvas-container")
+        .appendChild(renderer.domElement);
+
+      const bgGeo = new THREE.SphereGeometry(200, 64, 64);
+      const bgMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        transparent: true,
+        uniforms: {
+          time: { value: 0 },
+          mouse: { value: new THREE.Vector2(0, 0) },
+          resolution: {
+            value: new THREE.Vector2(window.innerWidth, window.innerHeight),
+          },
+          uSection: { value: 0.0 },
+          col1: { value: new THREE.Color(0x000414) },
+          col2: { value: new THREE.Color(0x150024) },
+          col3: { value: new THREE.Color(0x00d9ff) },
+        },
+        vertexShader: `varying vec3 vPosition; varying vec2 vUv; void main() { vUv = uv; vPosition = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `
+                uniform float time; uniform vec2 mouse; uniform float uSection; uniform vec3 col1; uniform vec3 col2; uniform vec3 col3; varying vec3 vPosition; varying vec2 vUv;
+                float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+                float noise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hash(i + vec2(0.0,0.0)), hash(i + vec2(1.0,0.0)), f.x), mix(hash(i + vec2(0.0,1.0)), hash(i + vec2(1.0,1.0)), f.x), f.y); }
+                float fbm(vec2 st) { float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(st); st *= 2.0; a *= 0.5; } return v; }
+                void main() {
+                    vec2 uv = vUv - 0.5; float dist = length(uv);
+                    float angle = atan(uv.y, uv.x); float swirl = sin(angle * 3.0 + time * 0.05 - dist * 4.0);
+                    float n = fbm(uv * 4.0 + vec2(swirl, time * 0.03));
+                    float basePattern = smoothstep(0.1, 1.0, n + swirl * 0.4);
+                    vec3 bg = mix(col1, col2, smoothstep(0.2, 0.7, basePattern));
+                    float highlightPattern = smoothstep(0.5, 1.0, basePattern);
+                    highlightPattern *= (1.0 - smoothstep(0.2, 2.0, dist));
+                    bg = mix(bg, col3, highlightPattern * 0.7);
+                    bg *= (1.1 - smoothstep(0.5, 2.5, dist));
+                    if(uSection < 0.5) bg += vec3(0.0, 0.0, 0.02); else if(uSection < 1.5) bg += vec3(0.01, 0.0, 0.03);
+                    gl_FragColor = vec4(bg, 1.0);
+                }
+            `,
+      });
+      scene.add(new THREE.Mesh(bgGeo, bgMat));
+
+      const earthGroup = new THREE.Group();
+      scene.add(earthGroup);
+      earthGroup.position.set(8, 5, 5);
+      earthGroup.rotation.set(0.5, 0.5, 0);
+      earthGroup.scale.set(1.5, 1.5, 1.5);
+
+      const wireframeGeo = new THREE.WireframeGeometry(
+        new THREE.SphereGeometry(5.5, 32, 32)
+      );
+      const earthLines = new THREE.LineSegments(wireframeGeo);
+      earthLines.material = new THREE.LineBasicMaterial({
+        color: 0xffffff,
+        opacity: 0.03,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      earthGroup.add(earthLines);
+
+      const textureLoader = new THREE.TextureLoader();
+      const earthMap = textureLoader.load(
+        "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/planets/earth_atmos_2048.jpg"
+      );
+
+      const dotMat = new THREE.PointsMaterial({
+        size: 0.04,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      dotMat.onBeforeCompile = (shader) => {
+        shader.uniforms.earthMap = { value: earthMap };
+        shader.vertexShader =
+          `uniform sampler2D earthMap;\nvarying float vVisible;\n${shader.vertexShader}`.replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>\nvec3 n = normalize(position);\nfloat u = atan(n.x, n.z) / (2.0 * 3.14159265359) + 0.5;\nfloat v = n.y * 0.5 + 0.5;\nvec4 mapColor = texture2D(earthMap, vec2(u, v));\nvVisible = step(0.3, mapColor.r);\nif (vVisible < 0.5) gl_PointSize = 0.0;`
+          );
+        shader.fragmentShader =
+          `varying float vVisible;\n${shader.fragmentShader}`.replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>\nif (vVisible < 0.5) discard;`
+          );
+      };
+      earthGroup.add(
+        new THREE.Points(new THREE.SphereGeometry(5.5, 128, 128), dotMat)
+      );
+
+      const continentMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.08,
+        side: THREE.DoubleSide,
+        roughness: 0.5,
+        metalness: 0.1,
+      });
+      continentMat.onBeforeCompile = (shader) => {
+        shader.uniforms.earthMap = { value: earthMap };
+        shader.uniforms.time = { value: 0 };
+        shader.vertexShader =
+          `varying vec2 vUv;\nvarying vec3 vPos;\n${shader.vertexShader}`.replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>\nvUv = uv;\nvPos = position;`
+          );
+        shader.fragmentShader =
+          `uniform sampler2D earthMap;\nuniform float time;\nvarying vec2 vUv;\nvarying vec3 vPos;\nfloat rand(vec3 co){ return fract(sin(dot(co.xyz ,vec3(12.9898,78.233, 45.5432))) * 43758.5453); }\n${shader.fragmentShader}`.replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>\nvec3 n = normalize(vPos);\nfloat u = atan(n.x, n.z) / (2.0 * 3.14159265359) + 0.5;\nfloat v = n.y * 0.5 + 0.5;\nvec4 mapColor = texture2D(earthMap, vec2(u, v));\nfloat isLand = step(0.3, mapColor.r);\nif (isLand < 0.5) discard;\nvec3 qPos = floor(vPos * 2.0) / 2.0;\nfloat randomVal = rand(qPos);\nfloat pulse = 0.8 + 0.2 * sin(time * 0.5 + randomVal * 3.0);\nfloat alpha = (0.1 + randomVal * 0.1) * pulse;\ndiffuseColor.a = alpha;\nvec3 viewDir = normalize(-vPos);\nfloat fresnel = pow(1.0 - abs(dot(vNormal, viewDir)), 4.0);\ndiffuseColor.rgb += vec3(0.0, 0.5, 1.0) * fresnel * 0.01;`
+          );
+        continentMat.userData.shader = shader;
+      };
+      earthGroup.add(
+        new THREE.Mesh(new THREE.IcosahedronGeometry(5.5, 2), continentMat)
+      );
+
+      function getPointOnSphere(radius) {
+        const phi = Math.random() * Math.PI;
+        const theta = Math.random() * 2 * Math.PI;
+        return new THREE.Vector3().setFromSphericalCoords(radius, phi, theta);
+      }
+      const networkLinesMaterial = new THREE.ShaderMaterial({
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthTest: false,
+        uniforms: {
+          time: { value: 0 },
+          color: { value: new THREE.Color(0x00ffff) },
+        },
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float time; uniform vec3 color; varying vec2 vUv; void main() { float progress = time; float len = 0.5; float pulse = smoothstep(progress - len, progress, vUv.x) - smoothstep(progress, progress + 0.01, vUv.x); pulse = max(0.0, pulse); gl_FragColor = vec4(color * 3.0, pulse); }`,
+      });
+      const activeLines = [];
+      const ripples = [];
+      let lastLineCreationTime = 0;
+
+      class RippleEffect {
+        constructor(position, color) {
+          this.position = position;
+          this.color = new THREE.Color(color);
+          this.time = 0;
+          this.duration = 1.5;
+          const geometry = new THREE.RingGeometry(0.05, 0.1, 32);
+          this.material = new THREE.MeshBasicMaterial({
+            color: this.color,
+            transparent: true,
+            opacity: 0.8,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          });
+          this.mesh1 = new THREE.Mesh(geometry, this.material.clone());
+          this.mesh1.position.copy(position);
+          this.mesh1.lookAt(scene.position);
+          this.mesh2 = new THREE.Mesh(geometry, this.material.clone());
+          this.mesh2.position.copy(position);
+          this.mesh2.lookAt(scene.position);
+          earthGroup.add(this.mesh1);
+          earthGroup.add(this.mesh2);
+        }
+        update(dt) {
+          this.time += dt;
+          const progress1 = Math.min(this.time / this.duration, 1.0);
+          const progress2 = Math.min(
+            Math.max(this.time - 0.3, 0) / this.duration,
+            1.0
+          );
+          const scale1 = 1.0 + progress1 * 4.0;
+          this.mesh1.scale.set(scale1, scale1, 1.0);
+          this.mesh1.material.opacity = 0.8 * (1.0 - progress1);
+          if (this.time > 0.3) {
+            const scale2 = 1.0 + progress2 * 4.0;
+            this.mesh2.scale.set(scale2, scale2, 1.0);
+            this.mesh2.material.opacity = 0.6 * (1.0 - progress2);
+          } else {
+            this.mesh2.material.opacity = 0;
+          }
+        }
+        isFinished() {
+          return this.time >= this.duration;
+        }
+        dispose() {
+          earthGroup.remove(this.mesh1);
+          earthGroup.remove(this.mesh2);
+          this.mesh1.geometry.dispose();
+          this.mesh1.material.dispose();
+          this.mesh2.geometry.dispose();
+          this.mesh2.material.dispose();
+        }
+      }
+
+      function createRipple(position) {
+        ripples.push(new RippleEffect(position, 0x00ffff));
+      }
+      function createNetworkLine() {
+        const radius = 5.55;
+        let startPoint = getPointOnSphere(radius);
+        let endPoint = getPointOnSphere(radius);
+        while (startPoint.distanceTo(endPoint) < 2.0)
+          endPoint = getPointOnSphere(radius);
+        const midPoint = startPoint
+          .clone()
+          .add(endPoint)
+          .multiplyScalar(0.5)
+          .normalize()
+          .multiplyScalar(radius + 2.0);
+        const curve = new THREE.QuadraticBezierCurve3(
+          startPoint,
+          midPoint,
+          endPoint
+        );
+        const lineMesh = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 32, 0.03, 8, false),
+          networkLinesMaterial.clone()
+        );
+        lineMesh.userData = {
+          startTime: Date.now(),
+          duration: 2000,
+          endPoint: endPoint,
+        };
+        earthGroup.add(lineMesh);
+        activeLines.push(lineMesh);
+      }
+
+      class MorphingCable {
+        constructor(scene) {
+          this.scene = scene;
+          this.points = [
+            new THREE.Vector3(0, 0, -200),
+            new THREE.Vector3(-30, 20, -80),
+            new THREE.Vector3(25, -15, -40),
+            new THREE.Vector3(-10, 10, 0),
+            new THREE.Vector3(5, -5, 10),
+          ];
+          this.curve = new THREE.CatmullRomCurve3(this.points);
+          this.geometry = new THREE.TubeGeometry(
+            this.curve,
+            200,
+            0.15,
+            16,
+            false
+          );
+          this.material = new THREE.MeshStandardMaterial({
+            color: 0x333333,
+            roughness: 0.6,
+            metalness: 0.5,
+          });
+          this.mesh = new THREE.Mesh(this.geometry, this.material);
+          scene.add(this.mesh);
+          this.headGroup = new THREE.Group();
+          this.createJackModel();
+          scene.add(this.headGroup);
+        }
+
+        // --- [Updated] High-Fidelity RJ45 Model Logic ---
+        createJackModel() {
+          // RJ45 Connector Group
+          const rj45Group = new THREE.Group();
+
+          // Materials
+          const plasticMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xffffff,
+            metalness: 0.1,
+            roughness: 0.1,
+            transmission: 0.95,
+            thickness: 1.5,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.1,
+            transparent: true,
+            opacity: 0.9,
+            ior: 1.5,
+            side: THREE.DoubleSide,
+          });
+
+          const goldMaterial = new THREE.MeshStandardMaterial({
+            color: 0xffd700,
+            metalness: 0.9,
+            roughness: 0.2,
+          });
+
+          // Dimensions (Relative Scale)
+          const width = 0.8;
+          const height = 0.55;
+          const length = 1.3;
+          const wallThick = 0.08;
+
+          // 1. Hollow Body Shell
+
+          // 1-1. Bottom Wall
+          const bottomGeo = new THREE.BoxGeometry(width, wallThick, length);
+          const bottomWall = new THREE.Mesh(bottomGeo, plasticMaterial);
+          bottomWall.position.set(0, -height / 2 + wallThick / 2, 0);
+          rj45Group.add(bottomWall);
+
+          // 1-2. Top Wall
+          const topGeo = new THREE.BoxGeometry(width, wallThick, length);
+          const topWall = new THREE.Mesh(topGeo, plasticMaterial);
+          topWall.position.set(0, height / 2 - wallThick / 2, 0);
+          rj45Group.add(topWall);
+
+          // 1-3. Side Walls
+          const sideH = height - wallThick * 2;
+          const sideGeo = new THREE.BoxGeometry(wallThick, sideH, length);
+
+          const leftWall = new THREE.Mesh(sideGeo, plasticMaterial);
+          leftWall.position.set(-width / 2 + wallThick / 2, 0, 0);
+          rj45Group.add(leftWall);
+
+          const rightWall = new THREE.Mesh(sideGeo, plasticMaterial);
+          rightWall.position.set(width / 2 - wallThick / 2, 0, 0);
+          rj45Group.add(rightWall);
+
+          // 2. Latch
+          const latchWidth = 0.3;
+          const latchThick = 0.06;
+          const latchLen = 1.2;
+          const latchGeo = new THREE.BoxGeometry(
+            latchWidth,
+            latchThick,
+            latchLen
+          );
+          const latch = new THREE.Mesh(latchGeo, plasticMaterial);
+          latch.position.set(0, height / 2 + 0.15, -0.1);
+          latch.rotation.x = -Math.PI / 12;
+
+          const hingeGeo = new THREE.BoxGeometry(latchWidth, 0.2, 0.1);
+          const hinge = new THREE.Mesh(hingeGeo, plasticMaterial);
+          hinge.position.set(0, height / 2, 0.2);
+
+          rj45Group.add(latch);
+          rj45Group.add(hinge);
+
+          // 3. Gold Pins
+          const pinCount = 8;
+          const pinW = 0.04;
+          const pinH = 0.22;
+          const pinL = 0.55;
+          const pinGap = 0.085;
+          const startX = -((pinCount - 1) * pinGap) / 2;
+          const bottomSurfaceY = -height / 2 + wallThick;
+
+          for (let i = 0; i < pinCount; i++) {
+            const pinGeo = new THREE.BoxGeometry(pinW, pinH, pinL);
+            const pin = new THREE.Mesh(pinGeo, goldMaterial);
+            pin.position.set(
+              startX + i * pinGap,
+              bottomSurfaceY + pinH / 2,
+              -length / 2 + pinL / 2 + wallThick
+            );
+            rj45Group.add(pin);
+          }
+
+          // 4. Front Grooves / Dividers
+          const frontTopH = height - wallThick - pinH - 0.05;
+          if (frontTopH > 0) {
+            const frontTopGeo = new THREE.BoxGeometry(
+              width,
+              frontTopH,
+              wallThick
+            );
+            const frontTop = new THREE.Mesh(frontTopGeo, plasticMaterial);
+            frontTop.position.set(
+              0,
+              height / 2 - wallThick - frontTopH / 2,
+              -length / 2 + wallThick / 2
+            );
+            rj45Group.add(frontTop);
+          }
+
+          const dividerW = pinGap - pinW + 0.01;
+          const dividerH = pinH;
+
+          for (let i = 0; i <= pinCount; i++) {
+            let divX = startX + i * pinGap - pinGap / 2;
+            let currentDivW = dividerW;
+            if (i === 0) {
+              divX -= 0.02;
+              currentDivW += 0.04;
+            } else if (i === pinCount) {
+              divX += 0.02;
+              currentDivW += 0.04;
+            }
+
+            const divGeo = new THREE.BoxGeometry(
+              currentDivW,
+              dividerH,
+              wallThick
+            );
+            const divider = new THREE.Mesh(divGeo, plasticMaterial);
+            divider.position.set(
+              divX,
+              bottomSurfaceY + dividerH / 2,
+              -length / 2 + wallThick / 2
+            );
+            rj45Group.add(divider);
+          }
+
+          // --- Cable Boot (Strain Relief) ---
+          // Existing boot logic adapted to fit new RJ45
+          const boot = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.22, 0.28, 0.6, 16),
+            new THREE.MeshStandardMaterial({ color: 0x0f0f0f })
+          );
+          boot.rotation.x = Math.PI / 2;
+          boot.position.z = 0.9; // Position behind the connector body
+          rj45Group.add(boot);
+
+          // Final Adjustments for MorphingCable attachment
+          // The RJ45 model's "Front" (pins) is at negative Z (-length/2).
+          // The MorphingCable logic usually expects the tip to point forward.
+          // We rotate the group 180 degrees so pins face +Z (Forward direction of cable travel)
+          // or keep it if the cable approaches from the back.
+          // Let's align: Cable comes from -Z to +Z in local space (Boot is back, connector is front).
+          // Current model: Pins at -Z (Front), Boot at +Z (Back).
+          // So we need to rotate 180 Y so Pins are at +Z and Boot is at -Z.
+
+          rj45Group.rotation.y = Math.PI;
+
+          // Also shift it so the connection point (Boot end) is near (0,0,0)
+          rj45Group.position.z = 0.4;
+
+          // Scale down to fit the scene
+          rj45Group.scale.set(0.6, 0.6, 0.6);
+
+          this.headGroup.add(rj45Group);
+        }
+
+        updateGeometry() {
+          this.curve.points = this.points;
+          this.geometry.dispose();
+          this.geometry = new THREE.TubeGeometry(
+            this.curve,
+            200,
+            0.15,
+            16,
+            false
+          );
+          this.mesh.geometry = this.geometry;
+          const t = 1.0;
+          const point = this.curve.getPointAt(t);
+          const tangent = this.curve.getTangentAt(t).normalize();
+          this.headGroup.position.copy(point);
+          this.headGroup.lookAt(point.clone().add(tangent));
+        }
+      }
+      const cable = new MorphingCable(scene);
+
+      scene.add(new THREE.AmbientLight(0x404040, 1.5));
+      const rimLight = new THREE.SpotLight(0x00ffff, 25);
+      rimLight.position.set(20, 20, -20);
+      scene.add(rimLight);
+      const fillLight = new THREE.PointLight(0x0044ff, 2);
+      fillLight.position.set(-10, -10, 10);
+      scene.add(fillLight);
+
+      const composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      composer.addPass(
+        new UnrealBloomPass(
+          new THREE.Vector2(window.innerWidth, window.innerHeight),
+          0.5,
+          0.1,
+          0.85
+        )
+      );
+      composer.addPass(new OutputPass());
+
+      const tl = gsap.timeline({
+        scrollTrigger: {
+          trigger: "body",
+          start: "top top",
+          end: "bottom bottom",
+          scrub: 1.5,
+        },
+      });
+      const heroTl = gsap.timeline({ delay: 0.5 });
+      heroTl
+        .from(".hero-title", {
+          y: 50,
+          opacity: 0,
+          duration: 1,
+          ease: "power3.out",
+        })
+        .from(
+          "p",
+          { y: 30, opacity: 0, duration: 0.8, ease: "power2.out" },
+          "-=0.5"
+        )
+        .to("nav", { opacity: 1, duration: 1 }, "-=0.8")
+        .to(".scroll-hint", { opacity: 0.8, duration: 1 }, "-=0.5");
+      heroTl.from(
+        earthGroup.scale,
+        { x: 0.5, y: 0.5, z: 0.5, duration: 2.5, ease: "power2.out" },
+        0
+      );
+
+      tl.to(earthGroup.position, { x: -8, y: -4, z: 2, duration: 1 }, "s1")
+        .to(earthGroup.rotation, { y: 1.0, duration: 1 }, "s1")
+        .to(earthGroup.scale, { x: 1.5, y: 1.5, z: 1.5, duration: 1 }, "s1")
+        .to(cable.points[4], { x: -13, y: -2, z: 12, duration: 1 }, "s1")
+        .to("#jack-target-2", { opacity: 1, duration: 0.5 }, "s1-=0.5");
+      tl.to(earthGroup.position, { x: 9, y: 0, z: 4, duration: 1 }, "s2")
+        .to(earthGroup.rotation, { y: 2.0, duration: 1 }, "s2")
+        .to(cable.points[4], { x: 5, y: 5, z: 8, duration: 1 }, "s2")
+        .to("#jack-target-2", { opacity: 0, duration: 0.2 }, "s2");
+      tl.to(earthGroup.position, { x: 0, y: -8, z: 2, duration: 1 }, "s3")
+        .to(earthGroup.rotation, { y: 3.5, duration: 1 }, "s3")
+        .to(cable.points[1], { x: 0, y: 0, z: -100 }, "s3")
+        .to(cable.points[4], { x: 0, y: -1, z: 14 }, "s3")
+        .to("#jack-target-4", { opacity: 1, duration: 0.5 }, "s3-=0.5");
+
+      gsap.utils.toArray(".content-wrapper").forEach((wrapper, i) => {
+        if (i === 0) return;
+        gsap.fromTo(
+          wrapper.parentElement.querySelectorAll(
+            "h2, h3, p, .feature-item, .work-item, .cta-btn, .inquiry-form"
+          ),
+          { y: 50, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.8,
+            stagger: 0.1,
+            ease: "power2.out",
+            scrollTrigger: {
+              trigger: wrapper.parentElement,
+              start: "top 70%",
+              end: "top 30%",
+              toggleActions: "play none none reverse",
+              onEnter: () =>
+                gsap.to(bgMat.uniforms.uSection, { value: i, duration: 1.0 }),
+              onEnterBack: () =>
+                gsap.to(bgMat.uniforms.uSection, { value: i, duration: 1.0 }),
+            },
+          }
+        );
+      });
+
+      document.getElementById("toggle-bg-btn").addEventListener("click", () => {
+        isAuroraMode = !isAuroraMode;
+        const btn = document.getElementById("toggle-bg-btn");
+        const canvasContainer = document.getElementById("canvas-container");
+        const auroraEl = document.getElementById("aurora");
+        const matrixEl = document.getElementById("matrix"); // Matrix element
+
+        if (isAuroraMode) {
+          btn.textContent = "Switch Background: Deep Space Nebula";
+          canvasContainer.classList.add("inactive");
+          canvasContainer.style.opacity = "0";
+          canvasContainer.style.visibility = "hidden";
+
+          // Show Aurora
+          auroraEl.classList.add("active");
+          auroraEl.style.opacity = "1";
+          auroraEl.style.visibility = "visible";
+
+          // Show Matrix
+          matrixEl.classList.add("active");
+          matrixEl.style.opacity = "1";
+          matrixEl.style.visibility = "visible";
+
+          if (!auroraRequestID) renderAurora();
+        } else {
+          btn.textContent = "Switch Background: Aurora & Matrix";
+          canvasContainer.classList.remove("inactive");
+          canvasContainer.style.opacity = "1";
+          canvasContainer.style.visibility = "visible";
+
+          // Hide Aurora
+          auroraEl.classList.remove("active");
+          auroraEl.style.opacity = "0";
+
+          // Hide Matrix
+          matrixEl.classList.remove("active");
+          matrixEl.style.opacity = "0";
+
+          setTimeout(() => {
+            if (!isAuroraMode) {
+              auroraEl.style.visibility = "hidden";
+              matrixEl.style.visibility = "hidden";
+            }
+          }, 360);
+
+          if (auroraRequestID) {
+            cancelAnimationFrame(auroraRequestID);
+            auroraRequestID = null;
+          }
+        }
+      });
+
+      const mouse = new THREE.Vector2();
+      const targetMouse = new THREE.Vector2();
+      document.addEventListener("mousemove", (e) => {
+        targetMouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        targetMouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        if (isAuroraMode) {
+          pointer.targetX = e.clientX;
+          pointer.targetY = e.clientY;
+        }
+      });
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = clock.getDelta();
+        const time = performance.now() * 0.001;
+        const now = Date.now();
+        mouse.lerp(targetMouse, 0.05);
+        bgMat.uniforms.time.value = time;
+        bgMat.uniforms.mouse.value = mouse;
+        camera.position.x = mouse.x * 0.2;
+        camera.position.y = mouse.y * 0.2;
+        camera.lookAt(scene.position);
+        cable.updateGeometry();
+        earthGroup.rotation.z += 0.0003;
+        earthGroup.rotation.y += 0.0001;
+        if (continentMat.userData.shader)
+          continentMat.userData.shader.uniforms.time.value = time;
+        if (now - lastLineCreationTime > 800 && activeLines.length < 6) {
+          createNetworkLine();
+          lastLineCreationTime = now;
+        }
+        for (let i = activeLines.length - 1; i >= 0; i--) {
+          const line = activeLines[i];
+          const progress =
+            (now - line.userData.startTime) / line.userData.duration;
+          if (progress < 1.0) {
+            line.material.uniforms.time.value = progress;
+          } else {
+            createRipple(line.userData.endPoint);
+            earthGroup.remove(line);
+            activeLines.splice(i, 1);
+          }
+        }
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const ripple = ripples[i];
+          ripple.update(dt);
+          if (ripple.isFinished()) {
+            ripple.dispose();
+            ripples.splice(i, 1);
+          }
+        }
+        if (!isAuroraMode) composer.render();
+      }
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setSize(window.innerWidth, window.innerHeight);
+        bgMat.uniforms.resolution.value.set(
+          window.innerWidth,
+          window.innerHeight
+        );
+      });
+      document.getElementById("loading").style.display = "none";
+      animate();
+    </script>
+  </body>
+</html>

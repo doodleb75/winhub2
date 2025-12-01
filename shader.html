@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<title>Amaterasu AI Style Background</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    height: 100%;
+    background: black;
+  }
+
+  /* 샘플 인물 이미지 */
+  .portrait {
+    position: absolute;
+    width: 350px;
+    right: 50px;
+    bottom: 50px;
+    z-index: 10;
+    mix-blend-mode: screen;
+    filter: brightness(1.3);
+    pointer-events: none;
+  }
+
+  /* 가운데 soft-light blob (볼륨 조명) */
+  .center-light {
+    position: absolute;
+    width: 420px;
+    height: 420px;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, rgba(255,180,255,0.5), rgba(0,0,0,0));
+    filter: blur(180px);
+    animation: pulse 8s ease-in-out infinite;
+    pointer-events: none;
+    z-index: 6;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    50%     { transform: translate(-50%, -50%) scale(1.4); }
+  }
+</style>
+</head>
+
+<body>
+  <!-- 중앙 볼륨라이트 -->
+  <div class="center-light"></div>
+
+  <!-- 샘플 인물 이미지 -->
+  <img
+    class="portrait"
+    src="https://upload.wikimedia.org/wikipedia/commons/9/99/Sample_User_Icon.png"
+  />
+
+  <canvas id="bg"></canvas>
+
+  <script type="module">
+    import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
+
+    const canvas = document.getElementById("bg");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+    /* -------------------------
+       UNIFORMS
+    -------------------------- */
+    const uniforms = {
+      uTime:         { value: 0 },
+      uResolution:   { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+      uHueShift:     { value: 0.0 },
+    };
+
+    /* -------------------------
+       SHADER MATERIAL
+    -------------------------- */
+    const material = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform vec2  uResolution;
+        uniform float uHueShift;
+
+        /* -------------------------
+           Utility: Rotate hue in RGB
+        -------------------------- */
+        vec3 hueShift(vec3 color, float shift) {
+          const vec3  k = vec3(0.57735, 0.57735, 0.57735);
+          float cosA = cos(shift);
+          float sinA = sin(shift);
+          return color * cosA + cross(k, color) * sinA + k * dot(k, color) * (1.0 - cosA);
+        }
+
+        /* -------------------------
+           Simple hash noise
+        -------------------------- */
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(23.1, 91.2))) * 183.543);
+        }
+
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          float a = hash(i);
+          float b = hash(i + vec2(1,0));
+          float c = hash(i + vec2(0,1));
+          float d = hash(i + vec2(1,1));
+          vec2 u = f*f*(3.0 - 2.0*f);
+          return mix(a,b,u.x) + (c-a)*u.y*(1.0-u.x) + (d-b)*u.x*u.y;
+        }
+
+        /* -------------------------
+           Curl noise
+        -------------------------- */
+        vec2 curl(vec2 p) {
+          float eps = 0.0001;
+          float n1 = noise(p + vec2(0, eps));
+          float n2 = noise(p - vec2(0, eps));
+          float a  = (n1 - n2) / (2.0 * eps);
+
+          float n3 = noise(p + vec2(eps, 0));
+          float n4 = noise(p - vec2(eps, 0));
+          float b  = (n3 - n4) / (2.0 * eps);
+
+          return vec2(a, -b);
+        }
+
+        /* -------------------------
+           SDF Blob (soft light ball)
+        -------------------------- */
+        float blob(vec2 uv, vec2 pos, float size) {
+          float d = length(uv - pos);
+          return smoothstep(size, size * 0.4, d);
+        }
+
+        void main() {
+          vec2 uv = vUv;
+
+          /* Domain scale */
+          vec2 p = uv * 2.0 - 1.0;
+
+          /* -------------------------
+             Curl distortion
+          -------------------------- */
+          vec2 flow = curl(uv * 2.5 + uTime * 0.1) * 0.15;
+          uv += flow;
+
+          /* -------------------------
+             Multiple SDF light blobs
+          -------------------------- */
+          float b1 = blob(uv, vec2(0.4 + sin(uTime*0.3)*0.15, 0.6), 0.55);
+          float b2 = blob(uv, vec2(0.7 + cos(uTime*0.2)*0.1, 0.3), 0.45);
+          float b3 = blob(uv, vec2(0.3, 0.2 + sin(uTime*0.4)*0.1), 0.35);
+
+          float lights = (b1 + b2 + b3) / 3.0;
+
+          /* -------------------------
+             Base gradient color
+          -------------------------- */
+          vec3 base = mix(vec3(0.1,0.0,0.3), vec3(0.1,0.2,0.7), uv.y);
+
+          /* -------------------------
+             Combine light + base
+          -------------------------- */
+          vec3 color = base + lights * vec3(1.2, 0.4, 2.0);
+
+          /* -------------------------
+             Global hue drift
+          -------------------------- */
+          color = hueShift(color, uHueShift);
+
+          gl_FragColor = vec4(color, 1.0);
+        }
+      `,
+    });
+
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+    scene.add(mesh);
+
+    /* -------------------------
+       Resize
+    -------------------------- */
+    window.addEventListener("resize", () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+    });
+
+    /* -------------------------
+       Animation Loop
+    -------------------------- */
+    function animate(t) {
+      const time = t * 0.001;
+      uniforms.uTime.value = time;
+      uniforms.uHueShift.value = time * 0.2;  // 부드러운 색 이동
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+
+    animate();
+  </script>
+
+</body>
+</html>
